@@ -12,6 +12,8 @@
 
   let { name }: { name: ModuleName } = $props();
 
+  const bar = "btn px-1.5 py-0 text-sm leading-[14px] disabled:cursor-default disabled:opacity-40";
+
   const info = $derived(MODULES[name]);
   const attached = $derived(hub.links.some((pair) => pair.includes(label)));
   const minimized = $derived(hub.minimized.includes(label));
@@ -36,21 +38,32 @@
 <Sky />
 {#if minimized}
   <!-- Minimized: just the icon. Click to bring the window back. -->
-  <button class="chip bevel" title="{info.title} - click to open" aria-label="Open {info.title}" onclick={() => hub.run("dock", label, "minimize")}>
+  <button
+    class="bevel fixed inset-0 flex cursor-pointer items-center justify-center p-0 hover:bg-title"
+    title="{info.title} - click to open"
+    aria-label="Open {info.title}"
+    onclick={() => hub.run("dock", label, "minimize")}
+  >
     <Icon name={info.icon} size={18} />
   </button>
 {/if}
 
-<div class="frame" hidden={minimized}>
-  <header data-tauri-drag-region>
-    <span class="logo"><Icon name={info.icon} size={16} /></span>
-    <span class="title">{info.title}</span>
-    <span class="spacer"></span>
-    <button class="btn" onclick={() => hub.run("dock", label, attached ? "detach" : "attach")}>
+<div
+  class={[
+    "fixed inset-0 flex-col border-2 border-solid border-t-edge-light border-r-edge-dark border-b-edge-dark border-l-edge-light bg-panel-glass",
+    minimized ? "hidden" : "flex",
+  ]}
+>
+  <header class="flex h-[26px] flex-none items-center gap-1 bg-title pr-1 pl-1.5 text-sm text-white" data-tauri-drag-region>
+    <!-- Clicks fall through the logo, title and spacer, so the whole bar drags the window. -->
+    <span class="pointer-events-none flex"><Icon name={info.icon} size={16} /></span>
+    <span class="pointer-events-none">{info.title}</span>
+    <span class="pointer-events-none flex-1"></span>
+    <button class={[bar]} onclick={() => hub.run("dock", label, attached ? "detach" : "attach")}>
       {attached ? "DETACH" : "ATTACH"}
     </button>
     <button
-      class="btn"
+      class={[bar]}
       disabled={locked}
       title={locked ? "The last window in a group stays open, so others can attach to it" : "Minimize to an icon"}
       aria-label="Minimize"
@@ -58,11 +71,11 @@
     >
       _
     </button>
-    <button class="btn close" aria-label="Close" onclick={() => hub.run("dock", label, "close")}>X</button>
+    <button class={[bar, "hover:text-magenta"]} aria-label="Close" onclick={() => hub.run("dock", label, "close")}>X</button>
   </header>
 
   <!-- Hidden rather than removed when minimized, so Browse keeps its place. -->
-  <div class="content bevel">
+  <div class="bevel m-0.5 flex min-h-0 flex-1 flex-col bg-transparent p-1.5">
     {#if name === "browse"}
       <Explorer />
     {:else if name === "dropper"}
@@ -74,73 +87,3 @@
     {/if}
   </div>
 </div>
-
-<style>
-  .chip {
-    position: fixed;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    cursor: pointer;
-  }
-  .chip:hover {
-    background: var(--title);
-  }
-  .frame {
-    position: fixed;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    background: var(--panel-glass);
-    border: 2px solid;
-    border-color: var(--edge-light) var(--edge-dark) var(--edge-dark) var(--edge-light);
-  }
-  .frame[hidden] {
-    display: none;
-  }
-  header {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    height: 26px;
-    padding: 0 4px 0 6px;
-    background: var(--title);
-    color: #fff;
-    font-size: 11px;
-  }
-  .logo,
-  .title,
-  .spacer {
-    pointer-events: none; /* clicks fall through, so the whole bar drags the window */
-  }
-  .logo {
-    display: flex;
-  }
-  .spacer {
-    flex: 1;
-  }
-  .btn {
-    padding: 0 6px;
-    font-size: 11px;
-    line-height: 14px;
-  }
-  .btn:disabled {
-    opacity: 0.4;
-    cursor: default;
-  }
-  .close:hover {
-    color: var(--magenta);
-  }
-  .content {
-    flex: 1;
-    min-height: 0;
-    margin: 2px;
-    padding: 6px;
-    display: flex;
-    flex-direction: column;
-    background: transparent;
-  }
-</style>

@@ -12,10 +12,10 @@
   }
 </script>
 
-<div class="seek">
+<div class="flex items-center gap-2 text-sm">
   <span>{formatTime(player.time)}</span>
   <div
-    class="bar sunken"
+    class="sunken h-3.5 flex-1 cursor-pointer"
     bind:this={barEl}
     onclick={seekFromClick}
     role="slider"
@@ -30,25 +30,7 @@
       player.seekBy(e.key === "ArrowRight" ? 5 : -5);
     }}
   >
-    <div class="fill" style="width:{progress}%"></div>
+    <div class="h-full bg-magenta" style="width:{progress}%"></div>
   </div>
   <span>{formatTime(player.duration)}</span>
 </div>
-
-<style>
-  .seek {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 11px;
-  }
-  .bar {
-    flex: 1;
-    height: 14px;
-    cursor: pointer;
-  }
-  .fill {
-    height: 100%;
-    background: var(--magenta);
-  }
-</style>

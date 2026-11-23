@@ -13,6 +13,13 @@
   type Pick = { kind: "thumbnail" | "icon"; target: Row; returnTo: string };
   type Dialog = { kind: "delete"; row: Row } | { kind: "newfolder" } | { kind: "props"; row: Row } | { kind: "error"; message: string };
 
+  // Looks shared by several buttons and table cells below.
+  const tool = "disabled:cursor-default disabled:opacity-40";
+  const crumb = "border-none bg-transparent px-0.5 py-0 hover:text-cyan hover:underline";
+  const place = "flex items-center gap-1.5 border-none bg-transparent p-[3px] text-left hover:bg-panel hover:text-cyan";
+  const label = "w-[74px] py-0.5 pr-2 pl-0 text-left align-top font-normal text-dim";
+  const value = "px-0 py-0.5 [word-break:break-all]";
+
   const IMAGE_EXTS = new Set(["jpg", "jpeg", "png", "webp", "bmp", "gif"]);
   const isImage = (ext: string) => IMAGE_EXTS.has(ext);
   const baseName = (name: string) => name.replace(/\.[^.]+$/, "").toLowerCase();
@@ -313,37 +320,37 @@
   const kindLabel = (r: Row) => (r.ext === "drive" ? "Drive" : r.is_dir ? "Folder" : r.ext ? `${r.ext.toUpperCase()} file` : "File");
 </script>
 
-<div class="explorer">
+<div class="flex min-h-0 flex-1 flex-col gap-1">
   {#if pick}
-    <div class="pickbar">
-      <span class="msg-pick">PICK AN IMAGE FOR THE {pick.kind.toUpperCase()} OF "{pick.target.name}"</span>
-      <button class="btn" onclick={() => sel && finishPick(sel)} disabled={!sel || sel.is_dir || !isImage(sel.ext)}>USE THIS</button>
+    <div class="flex items-center gap-1.5 bg-magenta px-1.5 py-1 text-space">
+      <span class="min-w-0 flex-1 truncate text-sm">PICK AN IMAGE FOR THE {pick.kind.toUpperCase()} OF "{pick.target.name}"</span>
+      <button class={["btn", tool]} onclick={() => sel && finishPick(sel)} disabled={!sel || sel.is_dir || !isImage(sel.ext)}>USE THIS</button>
       <button class="btn" onclick={cancelPick}>CANCEL</button>
     </div>
   {/if}
 
-  <div class="bar">
-    <button class="btn" onclick={up} disabled={path === ""} aria-label="Up one folder">&lt;</button>
-    <button class="btn" onclick={() => go(path)} disabled={path === ""} aria-label="Refresh">R</button>
-    <div class="path sunken">
-      <button class="crumb" onclick={() => go("")}>This PC</button>
+  <div class="flex gap-1">
+    <button class={["btn", tool]} onclick={up} disabled={path === ""} aria-label="Up one folder">&lt;</button>
+    <button class={["btn", tool]} onclick={() => go(path)} disabled={path === ""} aria-label="Refresh">R</button>
+    <div class="sunken flex flex-1 items-center overflow-hidden px-1 py-0.5 whitespace-nowrap">
+      <button class={crumb} onclick={() => go("")}>This PC</button>
       {#each crumbs as c}
-        <span class="sep">\</span>
-        <button class="crumb" onclick={() => go(c.path)}>{c.label}</button>
+        <span class="text-dim">\</span>
+        <button class={crumb} onclick={() => go(c.path)}>{c.label}</button>
       {/each}
     </div>
   </div>
 
-  <div class="main">
-    <nav class="places sunken">
-      <button class="place" onclick={() => go("")}><Icon name="this_computer" size={16} /> This PC</button>
+  <div class="flex min-h-0 flex-1 gap-1">
+    <nav class="sunken flex w-[130px] flex-col gap-0.5 overflow-auto p-1">
+      <button class={place} onclick={() => go("")}><Icon name="this_computer" size={16} /> This PC</button>
       {#each places as p}
-        <button class="place" onclick={() => go(p.path)}><Icon name="folder_closed" size={16} /> {p.name}</button>
+        <button class={place} onclick={() => go(p.path)}><Icon name="folder_closed" size={16} /> {p.name}</button>
       {/each}
     </nav>
 
     <div
-      class="list sunken"
+      class="sunken flex-1 overflow-y-auto outline-none focus-visible:[border-color:var(--edge-dark)_var(--cyan)_var(--cyan)_var(--edge-dark)]"
       bind:this={listEl}
       tabindex="0"
       onkeydown={onkey}
@@ -352,18 +359,20 @@
       aria-label="Files"
     >
       {#if error}
-        <p class="msg err">Can't open this folder.<br />{error}</p>
+        <p class="m-0 mb-1.5 p-3 text-magenta">Can't open this folder.<br />{error}</p>
       {:else if loading}
-        <p class="msg">Loading...</p>
+        <p class="m-0 mb-1.5 p-3 text-dim">Loading...</p>
       {:else if rows.length === 0}
-        <p class="msg">This folder is empty.</p>
+        <p class="m-0 mb-1.5 p-3 text-dim">This folder is empty.</p>
       {/if}
 
       {#each rows as r, i (r.path)}
+        <!-- "row" and "sel" are hooks for the scroll-into-view code above, besides the styles. -->
         <div
-          class="row"
-          class:sel={i === selected}
-          class:dim={!r.is_dir && !isMedia(r.ext) && !(pick && isImage(r.ext))}
+          class={[
+            "row flex cursor-default items-center gap-2 px-1.5 py-0.5",
+            i === selected ? "sel bg-cyan text-space" : !r.is_dir && !isMedia(r.ext) && !(pick && isImage(r.ext)) && "text-dim",
+          ]}
           role="option"
           aria-selected={i === selected}
           onclick={() => (selected = i)}
@@ -375,7 +384,7 @@
           <Icon name={iconFor(r)} src={iconSrc(r)} size={20} />
           {#if renamingPath === r.path}
             <input
-              class="rename"
+              class="min-w-0 flex-1 [font:inherit] border-2 border-solid border-magenta bg-space px-1 py-px text-fg outline-none select-text"
               bind:value={renameValue}
               use:focusName={r.name}
               onkeydown={(e) => {
@@ -389,29 +398,29 @@
               aria-label="New name"
             />
           {:else}
-            <span class="name">{r.name}</span>
+            <span class="flex-1 truncate">{r.name}</span>
           {/if}
-          <span class="size">{r.is_dir ? "" : formatSize(r.size)}</span>
+          <span class="text-sm opacity-80">{r.is_dir ? "" : formatSize(r.size)}</span>
         </div>
       {/each}
     </div>
 
-    <aside class="preview sunken" aria-label="Preview">
+    <aside class="sunken flex w-[190px] flex-none flex-col gap-1.5 overflow-y-auto p-1.5" aria-label="Preview">
       {#if previewPath}
         {#key `${previewPath}${thumbVersion}`}
-          <img src="{convertFileSrc(previewPath)}?v={thumbVersion}" alt="Preview of {sel?.name}" draggable="false" />
+          <img class="block aspect-video w-full object-cover [image-rendering:auto]" src="{convertFileSrc(previewPath)}?v={thumbVersion}" alt="Preview of {sel?.name}" draggable="false" />
         {/key}
       {:else}
-        <p class="none">NO PREVIEW</p>
+        <p class="m-0 py-6 text-center text-sm text-dim">NO PREVIEW</p>
       {/if}
       {#if sel && sel.ext !== "drive"}
-        <div class="pname">{sel.name}</div>
-        {#if !sel.is_dir}<div class="psize">{formatSize(sel.size)}</div>{/if}
+        <div class="text-sm [word-break:break-word]">{sel.name}</div>
+        {#if !sel.is_dir}<div class="text-sm text-dim">{formatSize(sel.size)}</div>{/if}
       {/if}
     </aside>
   </div>
 
-  <div class="status sunken">{rows.length} item{rows.length === 1 ? "" : "s"} &middot; double-click a song to play &middot; right-click for more</div>
+  <div class="sunken px-1.5 py-0.5 text-sm text-dim">{rows.length} item{rows.length === 1 ? "" : "s"} &middot; double-click a song to play &middot; right-click for more</div>
 </div>
 
 {#if menu}
@@ -421,11 +430,11 @@
 {#if dialog?.kind === "delete"}
   {@const row = dialog.row}
   <Modal title="Delete" onclose={() => (dialog = null)}>
-    <p>Move "{row.name}" to the Recycle Bin?{row.is_dir ? " Everything inside it goes too." : ""}{row.thumb ? " Its thumbnail goes with it." : ""}</p>
-    <p class="hint">You can restore it from the Recycle Bin.</p>
+    <p class="m-0 mb-1.5">Move "{row.name}" to the Recycle Bin?{row.is_dir ? " Everything inside it goes too." : ""}{row.thumb ? " Its thumbnail goes with it." : ""}</p>
+    <p class="m-0 mb-1.5 text-sm text-dim">You can restore it from the Recycle Bin.</p>
     {#snippet buttons()}
       <button class="btn" onclick={() => (dialog = null)}>CANCEL</button>
-      <button class="btn danger" onclick={() => confirmDelete(row)}>DELETE</button>
+      <button class="btn text-magenta" onclick={() => confirmDelete(row)}>DELETE</button>
     {/snippet}
   </Modal>
 {:else if dialog?.kind === "newfolder"}
@@ -438,7 +447,7 @@
       }}
     >
       <!-- svelte-ignore a11y_autofocus -->
-      <input class="field sunken" bind:value={newFolderName} placeholder="Folder name" aria-label="Folder name" autofocus />
+      <input class="sunken w-full [font:inherit] px-1.5 py-1 text-fg outline-none select-text" bind:value={newFolderName} placeholder="Folder name" aria-label="Folder name" autofocus />
     </form>
     {#snippet buttons()}
       <button class="btn" onclick={() => (dialog = null)}>CANCEL</button>
@@ -448,14 +457,14 @@
 {:else if dialog?.kind === "props"}
   {@const row = dialog.row}
   <Modal title="Properties" onclose={() => (dialog = null)}>
-    <table>
+    <table class="w-full border-collapse text-sm">
       <tbody>
-        <tr><th>Name</th><td>{row.name}</td></tr>
-        <tr><th>Type</th><td>{kindLabel(row)}</td></tr>
-        {#if !row.is_dir}<tr><th>Size</th><td>{formatSize(row.size)}</td></tr>{/if}
-        {#if row.modified}<tr><th>Modified</th><td>{new Date(row.modified * 1000).toLocaleString()}</td></tr>{/if}
-        <tr><th>Location</th><td>{row.path}</td></tr>
-        {#if row.thumb}<tr><th>Thumbnail</th><td>{row.thumb}</td></tr>{/if}
+        <tr><th class={label}>Name</th><td class={value}>{row.name}</td></tr>
+        <tr><th class={label}>Type</th><td class={value}>{kindLabel(row)}</td></tr>
+        {#if !row.is_dir}<tr><th class={label}>Size</th><td class={value}>{formatSize(row.size)}</td></tr>{/if}
+        {#if row.modified}<tr><th class={label}>Modified</th><td class={value}>{new Date(row.modified * 1000).toLocaleString()}</td></tr>{/if}
+        <tr><th class={label}>Location</th><td class={value}>{row.path}</td></tr>
+        {#if row.thumb}<tr><th class={label}>Thumbnail</th><td class={value}>{row.thumb}</td></tr>{/if}
       </tbody>
     </table>
     {#snippet buttons()}
@@ -464,218 +473,9 @@
   </Modal>
 {:else if dialog?.kind === "error"}
   <Modal title="Something went wrong" onclose={() => (dialog = null)}>
-    <p class="errtext">{dialog.message}</p>
+    <p class="m-0 mb-1.5 text-magenta">{dialog.message}</p>
     {#snippet buttons()}
       <button class="btn" onclick={() => (dialog = null)}>OK</button>
     {/snippet}
   </Modal>
 {/if}
-
-<style>
-  .explorer {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .pickbar {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 6px;
-    background: var(--magenta);
-    color: var(--space);
-  }
-  .msg-pick {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    font-size: 11px;
-  }
-  .bar {
-    display: flex;
-    gap: 4px;
-  }
-  .path {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    padding: 2px 4px;
-    overflow: hidden;
-    white-space: nowrap;
-  }
-  .crumb {
-    background: none;
-    border: none;
-    padding: 0 2px;
-  }
-  .crumb:hover {
-    color: var(--cyan);
-    text-decoration: underline;
-  }
-  .sep {
-    color: var(--dim);
-  }
-  .main {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    gap: 4px;
-  }
-  .places {
-    width: 130px;
-    padding: 4px;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    overflow: auto;
-  }
-  .place {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    background: none;
-    border: none;
-    text-align: left;
-    padding: 3px;
-  }
-  .place:hover {
-    background: var(--panel);
-    color: var(--cyan);
-  }
-  .list {
-    flex: 1;
-    overflow-y: auto;
-    outline: none;
-  }
-  .list:focus-visible {
-    border-color: var(--edge-dark) var(--cyan) var(--cyan) var(--edge-dark);
-  }
-  .row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 2px 6px;
-    cursor: default;
-  }
-  .row.sel {
-    background: var(--cyan);
-    color: var(--space);
-  }
-  .row.dim {
-    color: var(--dim);
-  }
-  .row.dim.sel {
-    color: var(--space);
-  }
-  .name {
-    flex: 1;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .rename {
-    flex: 1;
-    min-width: 0;
-    font: inherit;
-    padding: 1px 4px;
-    color: var(--text);
-    background: var(--space);
-    border: 2px solid var(--magenta);
-    outline: none;
-    user-select: text;
-  }
-  .size {
-    font-size: 11px;
-    opacity: 0.8;
-  }
-  .preview {
-    width: 190px;
-    flex: none;
-    padding: 6px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    overflow-y: auto;
-  }
-  .preview img {
-    display: block;
-    width: 100%;
-    aspect-ratio: 16 / 9;
-    object-fit: cover;
-    image-rendering: auto;
-  }
-  .none {
-    margin: 0;
-    padding: 24px 0;
-    text-align: center;
-    font-size: 11px;
-    color: var(--dim);
-  }
-  .pname {
-    font-size: 11px;
-    word-break: break-word;
-  }
-  .psize {
-    font-size: 11px;
-    color: var(--dim);
-  }
-  .msg {
-    padding: 12px;
-    color: var(--dim);
-  }
-  .msg.err {
-    color: var(--magenta);
-  }
-  .status {
-    padding: 2px 6px;
-    font-size: 11px;
-    color: var(--dim);
-  }
-  button:disabled {
-    opacity: 0.4;
-    cursor: default;
-  }
-  /* Dialog contents */
-  p {
-    margin: 0 0 6px;
-  }
-  .hint {
-    font-size: 11px;
-    color: var(--dim);
-  }
-  .errtext {
-    color: var(--magenta);
-  }
-  .btn.danger {
-    color: var(--magenta);
-  }
-  .field {
-    width: 100%;
-    padding: 4px 6px;
-    font: inherit;
-    color: var(--text);
-    outline: none;
-    user-select: text;
-  }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 11px;
-  }
-  th {
-    width: 74px;
-    padding: 2px 8px 2px 0;
-    text-align: left;
-    font-weight: 400;
-    color: var(--dim);
-    vertical-align: top;
-  }
-  td {
-    padding: 2px 0;
-    word-break: break-all;
-  }
-</style>

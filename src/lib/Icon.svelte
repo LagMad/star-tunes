@@ -13,19 +13,7 @@
 </script>
 
 {#if missing}
-  <span class="ph" style="width:{size}px;height:{size}px"></span>
+  <span class="inline-block border-2 border-cyan bg-magenta opacity-70" style="width:{size}px;height:{size}px"></span>
 {:else}
-  <img src={src ?? `/icons/${name}.png`} alt="" width={size} height={size} draggable="false" onerror={() => (missing = true)} />
+  <img class="block" src={src ?? `/icons/${name}.png`} alt="" width={size} height={size} draggable="false" onerror={() => (missing = true)} />
 {/if}
-
-<style>
-  .ph {
-    display: inline-block;
-    background: var(--magenta);
-    border: 2px solid var(--cyan);
-    opacity: 0.7;
-  }
-  img {
-    display: block;
-  }
-</style>

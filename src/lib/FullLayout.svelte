@@ -15,6 +15,9 @@
   // YouTube video live inside it, and moving them would interrupt playback.
   let { hidden, onabout, onmini }: { hidden: boolean; onabout: () => void; onmini: () => void } = $props();
 
+  // Panels and the preview slide to their new places.
+  const slide = "transition-[left,top,width,height] duration-160 ease-[ease]";
+
   const PAD = 8; // matches the padding of <main>
   const TITLES: Record<PanelId, string> = { browse: "BROWSE", player: "NOW PLAYING", dropper: "LINK DROPPER", downloads: "DOWNLOADS", queue: "QUEUE" };
 
@@ -103,35 +106,44 @@
   onkeydown={(e) => e.key === "Escape" && end(false)}
 />
 
-<div class="app" class:away={hidden} class:carrying={!!drag} inert={hidden}>
+<div class={["fixed flex flex-col", hidden ? "top-0 left-[-10000px] invisible h-[820px] w-[1280px]" : "inset-0", drag && "select-none"]} inert={hidden}>
   <TitleBar {onabout} onmode={onmini} modeLabel="MINI">
-    <span class="panelmenu">
+    <!-- "panelmenu" is a hook: a press outside it closes the menu. -->
+    <span class="panelmenu relative">
       <button class="btn" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}>PANELS</button>
       {#if menuOpen}
-        <div class="menu bevel">
+        <div class="bevel absolute top-full right-0 z-60 mt-1 flex min-w-[170px] flex-col gap-0.5 bg-panel p-1">
           {#each PANEL_IDS as id}
-            <button class="item" onclick={() => toggle(id)}>
-              <span class="label">{TITLES[id]}</span>
-              <span class="check">{isOpen(id) ? "[X]" : "[ ]"}</span>
+            <button class="flex justify-between gap-3 border-none bg-transparent p-1 text-left text-sm hover:bg-cyan hover:text-space" onclick={() => toggle(id)}>
+              <span>{TITLES[id]}</span>
+              <span>{isOpen(id) ? "[X]" : "[ ]"}</span>
             </button>
           {/each}
-          <div class="note">Downloads shows up when something is downloading.</div>
+          <div class="mt-1 px-1 text-sm leading-[1.4] text-dim">Downloads shows up when something is downloading.</div>
         </div>
       {/if}
     </span>
   </TitleBar>
-  <main bind:clientWidth={areaW} bind:clientHeight={areaH}>
-    <div class="stage" style="height:{contentH}px" bind:this={stage}>
+  <main class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-2" bind:clientWidth={areaW} bind:clientHeight={areaH}>
+    <div class="relative" style="height:{contentH}px" bind:this={stage}>
       {#if landing}
-        <div class="landing" class:animate style="left:{landing.x}px;top:{landing.y}px;width:{landing.w}px;height:{landing.h}px"><span>DROP HERE</span></div>
+        <!-- The preview: an outline where the panel will land. -->
+        <div
+          class={["absolute box-border flex items-center justify-center border-2 border-dashed border-cyan bg-[rgba(0,229,255,0.1)] text-sm text-cyan", animate && slide]}
+          style="left:{landing.x}px;top:{landing.y}px;width:{landing.w}px;height:{landing.h}px"
+        >
+          <span>DROP HERE</span>
+        </div>
       {/if}
       {#each PANEL_IDS.filter((id) => present.has(id)) as id (id)}
         <div
-          class="slot"
-          class:animate
-          class:grow={GROWS[id]}
-          class:carried={drag?.id === id}
-          class:closed={!shown.has(id)}
+          class={[
+            "absolute",
+            animate && drag?.id !== id && slide,
+            (GROWS[id] || drag?.id === id) && "*:h-full",
+            drag?.id === id && "pointer-events-none z-40 opacity-85 drop-shadow-[0_0_10px_var(--color-cyan)]",
+            !shown.has(id) && "pointer-events-none invisible -z-1",
+          ]}
           inert={!shown.has(id)}
           style={slotStyle(id)}
           bind:clientHeight={heights[id]}
@@ -147,124 +159,6 @@
       {/each}
     </div>
   </main>
-  {#if drag}<div class="cover"></div>{/if}
+  <!-- Keeps the pointer away from the video while a panel is being carried over it. -->
+  {#if drag}<div class="fixed inset-0 z-30 cursor-grabbing"></div>{/if}
 </div>
-
-<style>
-  .app {
-    position: fixed;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-  }
-  .app.away {
-    inset: auto;
-    left: -10000px;
-    top: 0;
-    width: 1280px;
-    height: 820px;
-    visibility: hidden;
-  }
-  .app.carrying {
-    user-select: none;
-  }
-  main {
-    flex: 1;
-    min-height: 0;
-    padding: 8px;
-    overflow-x: hidden;
-    overflow-y: auto;
-  }
-  .stage {
-    position: relative;
-  }
-  .slot {
-    position: absolute;
-  }
-  .slot.animate {
-    transition:
-      left 0.16s ease,
-      top 0.16s ease,
-      width 0.16s ease,
-      height 0.16s ease;
-  }
-  .slot.grow > :global(.panel),
-  .slot.carried > :global(.panel) {
-    height: 100%;
-  }
-  .slot.closed {
-    visibility: hidden;
-    pointer-events: none;
-    z-index: -1;
-  }
-  .panelmenu {
-    position: relative;
-  }
-  .menu {
-    position: absolute;
-    top: 100%;
-    right: 0;
-    margin-top: 4px;
-    z-index: 60;
-    min-width: 170px;
-    padding: 4px;
-    background: var(--panel);
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .item {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    background: none;
-    border: none;
-    text-align: left;
-    padding: 4px;
-    font-size: 11px;
-  }
-  .item:hover {
-    background: var(--cyan);
-    color: var(--space);
-  }
-  .note {
-    margin-top: 4px;
-    padding: 0 4px;
-    font-size: 11px;
-    color: var(--dim);
-    line-height: 1.4;
-  }
-  .slot.carried {
-    z-index: 40;
-    opacity: 0.85;
-    pointer-events: none;
-    transition: none;
-    filter: drop-shadow(0 0 10px var(--cyan));
-  }
-  /* The preview: an outline where the panel will land. */
-  .landing {
-    position: absolute;
-    box-sizing: border-box;
-    border: 2px dashed var(--cyan);
-    background: rgba(0, 229, 255, 0.1);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--cyan);
-    font-size: 11px;
-  }
-  .landing.animate {
-    transition:
-      left 0.16s ease,
-      top 0.16s ease,
-      width 0.16s ease,
-      height 0.16s ease;
-  }
-  /* Keeps the pointer away from the video while a panel is being carried over it. */
-  .cover {
-    position: fixed;
-    inset: 0;
-    z-index: 30;
-    cursor: grabbing;
-  }
-</style>

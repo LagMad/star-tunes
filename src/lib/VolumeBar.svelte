@@ -1,6 +1,9 @@
 <script lang="ts">
   import { player } from "./playback.svelte";
 
+  // `class` lets the place that uses the bar decide how it sits in its row.
+  let { class: className = "" }: { class?: string } = $props();
+
   let bar: HTMLDivElement;
   let dragging = false;
 
@@ -25,10 +28,10 @@
   }
 </script>
 
-<div class="vol">
+<div class={["flex items-center gap-2 text-sm text-dim", className]}>
   <span>VOL</span>
   <div
-    class="bar sunken"
+    class="sunken h-3.5 flex-1 cursor-pointer touch-none"
     bind:this={bar}
     role="slider"
     tabindex="0"
@@ -42,31 +45,7 @@
     onpointercancel={() => (dragging = false)}
     onkeydown={key}
   >
-    <div class="fill" style="width:{player.volume * 100}%"></div>
+    <div class="h-full bg-cyan" style="width:{player.volume * 100}%"></div>
   </div>
-  <span class="pct">{Math.round(player.volume * 100)}</span>
+  <span class="w-[3ch] text-right">{Math.round(player.volume * 100)}</span>
 </div>
-
-<style>
-  .vol {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 11px;
-    color: var(--dim);
-  }
-  .bar {
-    flex: 1;
-    height: 14px;
-    cursor: pointer;
-    touch-action: none;
-  }
-  .fill {
-    height: 100%;
-    background: var(--cyan);
-  }
-  .pct {
-    width: 3ch;
-    text-align: right;
-  }
-</style>

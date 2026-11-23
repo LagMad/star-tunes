@@ -33,6 +33,7 @@ cd src-tauri; cargo test # Rust unit tests (6)
 - **Docking** (`dockRules.ts` is pure and unit-testable; `dock.svelte.ts` manages windows): snap 18 px, min overlap 24, last window can't minimize, new windows take an empty edge that fits fully on screen. Own moves are ignored for 250 ms (echo). While the user drags a window, attached windows are placed from fixed offsets taken at the start of the drag (never "old position + delta", which drifted), and moves per window are sent one at a time, newest wins. The `live` flag stops saving the layout until startup restore finishes.
 - **Playback**: one `<video>` element plays local audio and video; YouTube uses the IFrame API (`youtube.ts`). The iframe and media element live in a persistent host element: never move or remove the YouTube iframe (Full layout stays mounted off-screen in Mini mode). The spectrum and vinyl work only for local files (the asset protocol sends CORS headers, so Web Audio is allowed).
 - Svelte 5 runes only (`$state`, `$derived`, `$effect`); stores are classes in `.svelte.ts`.
+- Styling is Tailwind v4 (`@tailwindcss/vite`, no preflight); see `STYLE.md` for the rules. There are no component `<style>` blocks. To check a styling change for regressions, snapshot `getComputedStyle` of every element before and after in the browser preview, keyed by DOM path (the Tailwind migration was verified this way); remember the preview tab only runs layout (ResizeObserver) while the Browser pane is visible.
 
 ## Rules and gotchas
 

@@ -75,120 +75,46 @@
   }
 </script>
 
-<div class="head">
-  <span class="count">{total} song{total === 1 ? "" : "s"}</span>
-  <button class="btn" onclick={() => hub.run("clearQueue")} disabled={total === 0}>CLEAR</button>
+<div class="mb-1 flex items-center justify-between text-sm text-dim">
+  <span>{total} song{total === 1 ? "" : "s"}</span>
+  <button class="btn px-2 py-0 text-sm disabled:cursor-default disabled:opacity-40" onclick={() => hub.run("clearQueue")} disabled={total === 0}>CLEAR</button>
 </div>
 
-<div class="queue sunken" bind:this={listEl} role="list" ondragover={overBlank} ondrop={drop}>
+<div class="sunken min-h-0 flex-1 overflow-y-auto" bind:this={listEl} role="list" ondragover={overBlank} ondrop={drop}>
   {#each hub.queue as t, i (i)}
+    <!-- "row" and "main" are only hooks for the scripts above, not styles. -->
     <div
-      class="row"
-      class:cur={i === hub.index}
-      class:dragging={dragFrom === i}
-      class:lineabove={dragFrom !== null && insertAt === i}
-      class:linebelow={dragFrom !== null && insertAt === total && i === total - 1}
+      class={[
+        "row flex items-center",
+        i === hub.index ? "bg-cyan text-space" : "hover:bg-panel",
+        dragFrom === i && "opacity-40",
+        dragFrom !== null && insertAt === i && "shadow-[inset_0_3px_0_var(--color-lime)]",
+        dragFrom !== null && insertAt === total && i === total - 1 && "shadow-[inset_0_-3px_0_var(--color-lime)]",
+      ]}
       role="listitem"
       ondragover={(e) => overRow(e, i)}
       ondrop={drop}
     >
-      <span class="grip" draggable="true" ondragstart={(e) => dragStart(e, i)} ondragend={endDrag} title="Drag to reorder" role="presentation">::</span>
-      <button class="main" onclick={() => hub.run("playAt", i)} onkeydown={(e) => onkey(e, i)}>
-        <span class="num">{t.videoId ? "YT" : String(i + 1).padStart(2, "0")}</span>
-        <span class="t">{t.title}</span>
+      <span
+        class={["cursor-grab touch-none px-1.5 py-[3px]", i === hub.index ? "text-space" : "text-dim"]}
+        draggable="true"
+        ondragstart={(e) => dragStart(e, i)}
+        ondragend={endDrag}
+        title="Drag to reorder"
+        role="presentation">::</span
+      >
+      <button class="main flex min-w-0 flex-1 gap-2 border-none bg-transparent px-1 py-[3px] text-left text-inherit" onclick={() => hub.run("playAt", i)} onkeydown={(e) => onkey(e, i)}>
+        <span class="opacity-70">{t.videoId ? "YT" : String(i + 1).padStart(2, "0")}</span>
+        <span class="truncate">{t.title}</span>
       </button>
-      <button class="x" aria-label="Remove {t.title} from the queue" title="Remove" onclick={() => hub.run("removeFromQueue", i)}>X</button>
+      <button
+        class={["border-none bg-transparent px-2 py-[3px]", i === hub.index ? "text-space" : "text-dim hover:text-magenta"]}
+        aria-label="Remove {t.title} from the queue"
+        title="Remove"
+        onclick={() => hub.run("removeFromQueue", i)}>X</button
+      >
     </div>
   {:else}
-    <p class="empty">Open a song in Browse or drop a link in Link Dropper.</p>
+    <p class="m-0 p-3 text-dim">Open a song in Browse or drop a link in Link Dropper.</p>
   {/each}
 </div>
-
-<style>
-  .head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 4px;
-    font-size: 11px;
-    color: var(--dim);
-  }
-  .head .btn {
-    padding: 0 8px;
-    font-size: 11px;
-  }
-  .head .btn:disabled {
-    opacity: 0.4;
-    cursor: default;
-  }
-  .queue {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-  }
-  .row {
-    display: flex;
-    align-items: center;
-  }
-  .row:hover {
-    background: var(--panel);
-  }
-  .row.cur {
-    background: var(--cyan);
-    color: var(--space);
-  }
-  .row.dragging {
-    opacity: 0.4;
-  }
-  .row.lineabove {
-    box-shadow: inset 0 3px 0 var(--lime);
-  }
-  .row.linebelow {
-    box-shadow: inset 0 -3px 0 var(--lime);
-  }
-  .grip {
-    padding: 3px 6px;
-    color: var(--dim);
-    cursor: grab;
-    touch-action: none;
-  }
-  .row.cur .grip {
-    color: var(--space);
-  }
-  .main {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    gap: 8px;
-    background: none;
-    border: none;
-    text-align: left;
-    padding: 3px 4px;
-    color: inherit;
-  }
-  .x {
-    background: none;
-    border: none;
-    padding: 3px 8px;
-    color: var(--dim);
-  }
-  .x:hover {
-    color: var(--magenta);
-  }
-  .row.cur .x {
-    color: var(--space);
-  }
-  .t {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .num {
-    opacity: 0.7;
-  }
-  .empty {
-    margin: 0;
-    padding: 12px;
-    color: var(--dim);
-  }
-</style>

@@ -4,7 +4,7 @@
 
 Dark space with neon accents, drawn as a Windows 95 desktop: beveled panels, pixel font, pixel icons, no rounded UI (the vinyl and click-wheel center are the exceptions).
 
-Colors are CSS variables in `src/app.css`. Use them; don't hard-code hex in components (the click-wheel SVG is the one exception).
+Colors are CSS variables in `src/app.css`, and the `@theme` block there turns each into a Tailwind color (`bg-panel`, `text-cyan`, `border-edge-light`; `--text` is `text-fg`). Only these colors exist in Tailwind, so a made-up one fails visibly. Don't hard-code hex in components (the click-wheel SVG, the vinyl and the landing preview's tint are the exceptions).
 
 | Variable | Use |
 |---|---|
@@ -30,7 +30,13 @@ Colors are CSS variables in `src/app.css`. Use them; don't hard-code hex in comp
 
 - TypeScript strict, Svelte 5 runes. Stores are classes in `*.svelte.ts` exported as singletons.
 - Pure logic goes in plain `.ts` files (`dockRules.ts`, `shortcuts.ts`, `providers.ts`, `media.ts`) so it can be tested without a window.
-- Components: `<script lang="ts">`, markup, then scoped `<style>`. PascalCase component files, camelCase module files.
+- Styling is Tailwind v4 utilities in the markup; components have no `<style>` block. PascalCase component files, camelCase module files.
+  - `src/app.css` imports only Tailwind's theme and utilities (no preflight reset) and holds the base rules plus three shared looks, `.bevel`, `.sunken` and `.btn` (in the `components` layer, so a utility on the same element always wins). Spacing unit is 4px (`p-2` = 8px) and the font sizes are `text-sm` (11px) or arbitrary like `text-[14px]`.
+  - Write full literal class names (no `` `p-${n}` ``): Tailwind finds classes by scanning the source text. Conditional classes use Svelte's array form: `class={["flex", on && "text-lime"]}`.
+  - Never put two utilities for the same property on one element (such as `text-fg` and `text-lime`); pick one with a ternary, because their order in the CSS file decides the winner.
+  - Buttons need `border-none bg-transparent` (there is no reset) unless they are `.btn`. A one-sided border is `border-b-2` alone: adding `border-solid` would draw the other sides at the default 3px.
+  - Values computed at run time (panel positions, rotation, bar widths) stay inline `style=`.
+  - A few classes are hooks for scripts, not styles, and must stay: `panelmenu` (FullLayout), `row` and `sel` (Explorer), `row` and `main` (Queue).
 - Comments explain why, not what; one short doc comment on exported functions and types. No commented-out code.
 - Accessibility: buttons are `<button>` with `aria-label` when icon-only; lists use `role="listbox"`; dialogs use `aria-modal="true"` (shortcuts check for it).
 - Rust: `Result<T, String>` from commands with plain, user-readable error messages; helper functions small and unit-tested when they touch naming, parsing or paths. Never overwrite or delete user files without going through `free_stem` or the Recycle Bin.

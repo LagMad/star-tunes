@@ -16,58 +16,24 @@
 </script>
 
 {#if showing === "vinyl"}
-  <div class="art sunken"><Vinyl {src} allowVideo={!mini} /></div>
+  <div class="sunken relative flex aspect-video w-full flex-none items-center justify-center overflow-hidden"><Vinyl {src} allowVideo={!mini} /></div>
 {:else if showing === "picture" && (src || placeholder)}
-  <div class="art sunken">
+  <div class="sunken relative flex aspect-video w-full flex-none items-center justify-center overflow-hidden">
     {#if src}
       {#key src}
-        <img {src} alt="Thumbnail" draggable="false" onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)} />
+        <img class="h-full w-full object-cover [image-rendering:auto]" {src} alt="Thumbnail" draggable="false" onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)} />
       {/key}
     {:else}
-      <div class="none"><Icon name="audio_music_file" size={48} /><span>NO ART</span></div>
+      <div class="flex flex-col items-center gap-1.5 text-sm text-dim"><Icon name="audio_music_file" size={48} /><span>NO ART</span></div>
     {/if}
     {#if choices.length > 1}
-      <button class="hit" title="Switch to {nextName}" aria-label="Switch the picture to {nextName}" onclick={() => player.cycleView(!mini)}></button>
+      <!-- An invisible button over the whole picture. -->
+      <button
+        class="absolute inset-0 cursor-pointer border-none bg-transparent p-0 focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-cyan"
+        title="Switch to {nextName}"
+        aria-label="Switch the picture to {nextName}"
+        onclick={() => player.cycleView(!mini)}
+      ></button>
     {/if}
   </div>
 {/if}
-
-<style>
-  .art {
-    position: relative;
-    width: 100%;
-    aspect-ratio: 16 / 9;
-    flex: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-  }
-  img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    image-rendering: auto;
-  }
-  .none {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    font-size: 11px;
-    color: var(--dim);
-  }
-  /* An invisible button over the whole picture. */
-  .hit {
-    position: absolute;
-    inset: 0;
-    background: none;
-    border: none;
-    padding: 0;
-    cursor: pointer;
-  }
-  .hit:focus-visible {
-    outline: 2px solid var(--cyan);
-    outline-offset: -2px;
-  }
-</style>

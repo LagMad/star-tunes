@@ -11,66 +11,24 @@
   }: { title: string; grow?: boolean; onheader?: (e: PointerEvent) => void; onclose?: () => void; children: Snippet } = $props();
 </script>
 
-<section class="panel bevel" class:grow>
+<section class={["bevel flex min-h-0 flex-col bg-panel-glass p-0.5", grow && "flex-1"]}>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <h2 class:handle={!!onheader} onpointerdown={onheader}>
+  <h2
+    class={["m-0 flex items-center justify-between bg-title px-2 py-[3px] text-sm font-normal text-white", onheader && "cursor-grab touch-none select-none"]}
+    onpointerdown={onheader}
+  >
     <span>{title}</span>
     {#if onclose}
       <!-- Pressing X must not start moving the panel, so it keeps the press to itself. -->
-      <button class="x" aria-label="Close {title}" onpointerdown={(e) => e.stopPropagation()} onclick={onclose}>X</button>
+      <button
+        class="cursor-pointer border-none bg-transparent px-1 py-0 text-sm text-white hover:text-magenta"
+        aria-label="Close {title}"
+        onpointerdown={(e) => e.stopPropagation()}
+        onclick={onclose}>X</button
+      >
     {/if}
   </h2>
-  <div class="inner">
+  <div class="mt-0.5 flex min-h-0 flex-1 flex-col p-1">
     {@render children()}
   </div>
 </section>
-
-<style>
-  .panel {
-    background: var(--panel-glass);
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    padding: 2px;
-  }
-  .panel.grow {
-    flex: 1;
-  }
-  h2 {
-    margin: 0;
-    padding: 3px 8px;
-    font-size: 11px;
-    font-weight: 400;
-    background: var(--title);
-    color: #fff;
-  }
-  h2 {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .x {
-    background: none;
-    border: none;
-    padding: 0 4px;
-    font-size: 11px;
-    color: #fff;
-    cursor: pointer;
-  }
-  .x:hover {
-    color: var(--magenta);
-  }
-  h2.handle {
-    cursor: grab;
-    user-select: none;
-    touch-action: none;
-  }
-  .inner {
-    flex: 1;
-    min-height: 0;
-    margin-top: 2px;
-    padding: 4px;
-    display: flex;
-    flex-direction: column;
-  }
-</style>

@@ -69,44 +69,17 @@
 
 {#if aboutOpen}
   <Modal title="STAR PLAYER" onclose={() => (aboutOpen = false)}>
-    <p>A tiny space-themed music player. FULL shows everything in one window; MINI is an iPod-style player that opens the rest as snap-together windows.</p>
-    <table>
+    <p class="m-0 mb-2">A tiny space-themed music player. FULL shows everything in one window; MINI is an iPod-style player that opens the rest as snap-together windows.</p>
+    <table class="mb-2 w-full border-collapse text-sm">
       <tbody>
         {#each SHORTCUTS as s}
-          <tr><th>{s.keys}</th><td>{s.does}</td></tr>
+          <tr><th class="w-[110px] py-0.5 pr-2 pl-0 text-left align-top font-normal text-cyan">{s.keys}</th><td class="px-0 py-0.5">{s.does}</td></tr>
         {/each}
       </tbody>
     </table>
-    <p class="credit">Icons: Windows 95 Plus icon packs by aconfuseddragon (CC BY 4.0).</p>
+    <p class="m-0 mb-2 text-sm text-dim">Icons: Windows 95 Plus icon packs by aconfuseddragon (CC BY 4.0).</p>
     {#snippet buttons()}
       <button class="btn" onclick={() => (aboutOpen = false)}>OK</button>
     {/snippet}
   </Modal>
 {/if}
-
-<style>
-  p {
-    margin: 0 0 8px;
-  }
-  table {
-    width: 100%;
-    margin-bottom: 8px;
-    border-collapse: collapse;
-    font-size: 11px;
-  }
-  th {
-    width: 110px;
-    padding: 2px 8px 2px 0;
-    text-align: left;
-    font-weight: 400;
-    color: var(--cyan);
-    vertical-align: top;
-  }
-  td {
-    padding: 2px 0;
-  }
-  .credit {
-    font-size: 11px;
-    color: var(--dim);
-  }
-</style>

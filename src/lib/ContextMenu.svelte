@@ -35,51 +35,19 @@
   onresize={onclose}
 />
 
-<div class="menu bevel" bind:this={el} role="menu" tabindex="-1" style="left:{left}px;top:{top}px" oncontextmenu={(e) => e.preventDefault()}>
+<div class="bevel fixed z-[30000] flex min-w-[200px] flex-col p-[3px]" bind:this={el} role="menu" tabindex="-1" style="left:{left}px;top:{top}px" oncontextmenu={(e) => e.preventDefault()}>
   {#each items as item}
     {#if item.separator}
-      <hr />
+      <hr class="my-[3px] w-full border-x-0 border-t-2 border-b-2 border-solid border-t-edge-dark border-b-edge-light opacity-60" />
     {:else}
-      <button role="menuitem" class:danger={item.danger} onclick={() => run(item)}>{item.label}</button>
+      <button
+        role="menuitem"
+        class={[
+          "border-none bg-transparent px-2.5 py-1 text-left whitespace-nowrap hover:text-space focus-visible:bg-cyan focus-visible:text-space focus-visible:outline-none",
+          item.danger ? "text-magenta hover:bg-magenta" : "hover:bg-cyan",
+        ]}
+        onclick={() => run(item)}>{item.label}</button
+      >
     {/if}
   {/each}
 </div>
-
-<style>
-  .menu {
-    position: fixed;
-    z-index: 30000;
-    min-width: 200px;
-    padding: 3px;
-    display: flex;
-    flex-direction: column;
-  }
-  button {
-    background: none;
-    border: none;
-    text-align: left;
-    padding: 4px 10px;
-    white-space: nowrap;
-  }
-  button:hover,
-  button:focus-visible {
-    background: var(--cyan);
-    color: var(--space);
-    outline: none;
-  }
-  button.danger {
-    color: var(--magenta);
-  }
-  button.danger:hover {
-    background: var(--magenta);
-    color: var(--space);
-  }
-  hr {
-    width: 100%;
-    margin: 3px 0;
-    border: none;
-    border-top: 2px solid var(--edge-dark);
-    border-bottom: 2px solid var(--edge-light);
-    opacity: 0.6;
-  }
-</style>

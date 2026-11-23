@@ -120,8 +120,10 @@
 </script>
 
 <div
-  class="vinyl"
-  class:grabbing
+  class={[
+    "relative mx-auto aspect-square h-full touch-none rounded-[50%] outline-none focus-visible:shadow-[0_0_0_2px_var(--color-cyan)]",
+    grabbing ? "cursor-grabbing" : "cursor-grab",
+  ]}
   bind:this={box}
   role="button"
   tabindex="0"
@@ -133,63 +135,16 @@
   onpointercancel={up}
   onkeydown={(e) => (e.key === "Enter" || e.key === "Escape") && player.cycleView(allowVideo)}
 >
-  <div class="disc" style="transform: rotate({angle}deg)">
-    <div class="label" style={src ? `background-image: url("${src}")` : ""}></div>
-    <div class="hole"></div>
+  <!-- Fine rings, like the grooves of a record. -->
+  <div
+    class="absolute inset-0 rounded-[50%] bg-[repeating-radial-gradient(circle_at_50%_50%,#0b0b16_0_2px,#1b1b30_2px_3px)] shadow-[0_0_0_2px_var(--color-edge-dark)]"
+    style="transform: rotate({angle}deg)"
+  >
+    <div class="absolute inset-[31%] rounded-[50%] border-2 border-edge-dark bg-title bg-cover bg-center" style={src ? `background-image: url("${src}")` : ""}></div>
+    <div class="absolute top-[47%] left-[47%] h-[6%] w-[6%] rounded-[50%] border border-edge-light bg-space"></div>
   </div>
-  <div class="glint"></div>
+  <!-- A fixed shine: the record turns underneath it, which sells the spin. -->
+  <div
+    class="pointer-events-none absolute inset-0 rounded-[50%] bg-[conic-gradient(from_30deg,transparent_0_40deg,rgba(255,255,255,0.14)_50deg_62deg,transparent_72deg_210deg,rgba(255,255,255,0.1)_220deg_232deg,transparent_242deg)]"
+  ></div>
 </div>
-
-<style>
-  .vinyl {
-    position: relative;
-    height: 100%;
-    aspect-ratio: 1;
-    margin: 0 auto;
-    border-radius: 50%;
-    cursor: grab;
-    touch-action: none;
-    outline: none;
-  }
-  .vinyl.grabbing {
-    cursor: grabbing;
-  }
-  .vinyl:focus-visible {
-    box-shadow: 0 0 0 2px var(--cyan);
-  }
-  .disc {
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    /* Fine rings, like the grooves of a record. */
-    background: repeating-radial-gradient(circle at 50% 50%, #0b0b16 0 2px, #1b1b30 2px 3px);
-    box-shadow: 0 0 0 2px var(--edge-dark);
-  }
-  .label {
-    position: absolute;
-    inset: 31%;
-    border-radius: 50%;
-    background-color: var(--title);
-    background-size: cover;
-    background-position: center;
-    border: 2px solid var(--edge-dark);
-  }
-  .hole {
-    position: absolute;
-    left: 47%;
-    top: 47%;
-    width: 6%;
-    height: 6%;
-    border-radius: 50%;
-    background: var(--space);
-    border: 1px solid var(--edge-light);
-  }
-  /* A fixed shine: the record turns underneath it, which sells the spin. */
-  .glint {
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    pointer-events: none;
-    background: conic-gradient(from 30deg, transparent 0 40deg, rgba(255, 255, 255, 0.14) 50deg 62deg, transparent 72deg 210deg, rgba(255, 255, 255, 0.1) 220deg 232deg, transparent 242deg);
-  }
-</style>

@@ -67,32 +67,7 @@
   );
 </script>
 
-<div class="spectrum sunken" class:compact>
-  <canvas bind:this={canvas} width={W} height={H} aria-label="Spectrum"></canvas>
-  {#if note}<span class="note">{note}</span>{/if}
+<div class="sunken relative p-1">
+  <canvas class={["block w-full [image-rendering:pixelated]", compact ? "h-7" : "h-10"]} bind:this={canvas} width={W} height={H} aria-label="Spectrum"></canvas>
+  {#if note}<span class="absolute inset-0 flex items-center justify-center text-sm text-dim">{note}</span>{/if}
 </div>
-
-<style>
-  .spectrum {
-    position: relative;
-    padding: 4px;
-  }
-  canvas {
-    display: block;
-    width: 100%;
-    height: 40px;
-    image-rendering: pixelated;
-  }
-  .compact canvas {
-    height: 28px;
-  }
-  .note {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 11px;
-    color: var(--dim);
-  }
-</style>

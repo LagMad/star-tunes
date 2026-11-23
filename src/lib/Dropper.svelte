@@ -13,6 +13,8 @@
   let status = $state<{ ok: boolean; msg: string } | null>(null);
   let confirm = $state<{ playlist: Playlist; kind: JobKind } | null>(null);
 
+  const action = "btn disabled:cursor-default disabled:opacity-50";
+
   const fail = (msg: string) => (status = { ok: false, msg });
   const succeed = (msg: string) => (status = { ok: true, msg });
 
@@ -92,10 +94,9 @@
   }
 </script>
 
-<div class="dropper">
+<div class="flex flex-col gap-1.5">
   <div
-    class="zone sunken"
-    class:hot
+    class={["sunken flex h-[72px] flex-col items-center justify-center gap-1.5 border-4 border-dashed text-center", hot ? "border-magenta bg-panel" : "border-cyan"]}
     role="region"
     aria-label="Drop a link here"
     ondragenter={(e) => {
@@ -106,99 +107,38 @@
     ondragleave={() => (hot = false)}
     {ondrop}
   >
-    <div class="big">{hot ? "RELEASE!" : "DROP A LINK HERE"}</div>
-    <div class="hint">A YouTube or YouTube Music song or playlist link</div>
+    <div class="text-[14px] text-lime">{hot ? "RELEASE!" : "DROP A LINK HERE"}</div>
+    <div class="text-sm text-dim">A YouTube or YouTube Music song or playlist link</div>
   </div>
 
-  <form class="paste" {onsubmit}>
-    <input class="sunken" bind:value={text} placeholder="...or paste a link" aria-label="Paste a link" />
-    <button class="btn" type="submit" disabled={busy}>PLAY</button>
+  <form class="flex gap-1" {onsubmit}>
+    <input
+      class="sunken min-w-0 flex-1 [font:inherit] px-1.5 py-1 text-fg outline-none select-text focus:[border-color:var(--edge-dark)_var(--cyan)_var(--cyan)_var(--edge-dark)]"
+      bind:value={text}
+      placeholder="...or paste a link"
+      aria-label="Paste a link"
+    />
+    <button class={action} type="submit" disabled={busy}>PLAY</button>
   </form>
 
-  <div class="save">
-    <button class="btn" onclick={() => save("audio")} disabled={busy}>SAVE AUDIO (MP3)</button>
-    <button class="btn" onclick={() => save("video")} disabled={busy}>SAVE VIDEO (MP4)</button>
+  <div class="flex gap-1">
+    <button class={action} onclick={() => save("audio")} disabled={busy}>SAVE AUDIO (MP3)</button>
+    <button class={action} onclick={() => save("video")} disabled={busy}>SAVE VIDEO (MP4)</button>
   </div>
 
   {#if status}
-    <div class="status" class:err={!status.ok}>{status.msg}</div>
+    <div class={["text-sm [word-break:break-word]", status.ok ? "text-lime" : "text-magenta"]}>{status.msg}</div>
   {/if}
 </div>
 
 {#if confirm}
   {@const { playlist, kind } = confirm}
   <Modal title="Save playlist" onclose={() => (confirm = null)}>
-    <p>Save {playlist.entries.length} songs from "{playlist.title}" as {kind === "audio" ? "MP3" : "MP4"}?</p>
-    <p class="note">They go into Library\{playlist.title}, two at a time. You can cancel the ones still waiting in Downloads.</p>
+    <p class="m-0 mb-1.5">Save {playlist.entries.length} songs from "{playlist.title}" as {kind === "audio" ? "MP3" : "MP4"}?</p>
+    <p class="m-0 mb-1.5 text-sm text-dim">They go into Library\{playlist.title}, two at a time. You can cancel the ones still waiting in Downloads.</p>
     {#snippet buttons()}
       <button class="btn" onclick={() => (confirm = null)}>CANCEL</button>
       <button class="btn" onclick={saveAll}>SAVE ALL</button>
     {/snippet}
   </Modal>
 {/if}
-
-<style>
-  .dropper {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .zone {
-    height: 72px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    border: 4px dashed var(--cyan);
-    text-align: center;
-  }
-  .zone.hot {
-    border-color: var(--magenta);
-    background: var(--panel);
-  }
-  .big {
-    font-size: 14px;
-    color: var(--lime);
-  }
-  .hint {
-    font-size: 11px;
-    color: var(--dim);
-  }
-  .paste,
-  .save {
-    display: flex;
-    gap: 4px;
-  }
-  input {
-    flex: 1;
-    min-width: 0;
-    padding: 4px 6px;
-    font: inherit;
-    color: var(--text);
-    outline: none;
-    user-select: text;
-  }
-  input:focus {
-    border-color: var(--edge-dark) var(--cyan) var(--cyan) var(--edge-dark);
-  }
-  button:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-  .status {
-    font-size: 11px;
-    color: var(--lime);
-    word-break: break-word;
-  }
-  .status.err {
-    color: var(--magenta);
-  }
-  p {
-    margin: 0 0 6px;
-  }
-  .note {
-    font-size: 11px;
-    color: var(--dim);
-  }
-</style>

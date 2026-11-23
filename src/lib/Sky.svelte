@@ -8,33 +8,8 @@
   }));
 </script>
 
-<div class="sky" aria-hidden="true">
+<div class="fixed inset-0 bg-space" aria-hidden="true">
   {#each stars as s}
-    <i class:big={s.big} style="left:{s.x}%;top:{s.y}%;animation-delay:{s.delay}s"></i>
+    <i class={["absolute animate-twinkle", s.big ? "h-1 w-1 bg-cyan" : "h-0.5 w-0.5 bg-fg"]} style="left:{s.x}%;top:{s.y}%;animation-delay:{s.delay}s"></i>
   {/each}
 </div>
-
-<style>
-  .sky {
-    position: fixed;
-    inset: 0;
-    background: var(--space);
-  }
-  i {
-    position: absolute;
-    width: 2px;
-    height: 2px;
-    background: #cfd8ff;
-    animation: twinkle 3.5s steps(2, end) infinite;
-  }
-  i.big {
-    width: 4px;
-    height: 4px;
-    background: var(--cyan);
-  }
-  @keyframes twinkle {
-    50% {
-      opacity: 0.25;
-    }
-  }
-</style>

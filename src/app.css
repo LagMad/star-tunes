@@ -1,3 +1,12 @@
+/* Tailwind v4, without its preflight reset (the base rules below are the app's own). */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/*
+ * The palette lives in these variables. Plain CSS (inline styles) can use them directly, and the
+ * @theme block below turns each one into Tailwind colors: bg-panel, text-cyan, border-edge-light...
+ */
 :root {
   --space: #07071a;
   --panel: #14143a;
@@ -17,70 +26,112 @@
   --panel-2-glass: rgba(12, 12, 40, 0.38);
 }
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
+@theme {
+  /* Only the app's own colors, sizes and font exist: anything else is a typo, not a style. */
+  --color-*: initial;
+  --text-*: initial;
+  --font-*: initial;
+  --spacing: 4px; /* the page's rem is 12px, so Tailwind's default 0.25rem would be 3px */
+  --text-sm: 11px;
+  --animate-twinkle: twinkle 3.5s steps(2, end) infinite;
+
+  @keyframes twinkle {
+    50% {
+      opacity: 0.25;
+    }
+  }
 }
 
-html,
-body {
-  margin: 0;
-  height: 100%;
-  overflow: hidden;
-  background: var(--space);
-  color: var(--text);
-  font-family: var(--font);
-  font-size: 12px;
-  user-select: none;
-  -webkit-font-smoothing: none;
+@theme inline {
+  --color-space: var(--space);
+  --color-panel: var(--panel);
+  --color-panel-2: var(--panel-2);
+  --color-panel-glass: var(--panel-glass);
+  --color-panel-2-glass: var(--panel-2-glass);
+  --color-edge-light: var(--edge-light);
+  --color-edge-dark: var(--edge-dark);
+  --color-title: var(--title);
+  --color-fg: var(--text);
+  --color-dim: var(--dim);
+  --color-cyan: var(--cyan);
+  --color-magenta: var(--magenta);
+  --color-lime: var(--lime);
+  --color-yellow: var(--yellow);
+  --color-white: #fff;
+  --color-black: #000;
+  --color-transparent: transparent;
+  --font-pixel: var(--font);
 }
 
-img {
-  image-rendering: pixelated;
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html,
+  body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: var(--space);
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 12px;
+    user-select: none;
+    -webkit-font-smoothing: none;
+  }
+
+  img {
+    image-rendering: pixelated;
+  }
+
+  button {
+    font: inherit;
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  ::-webkit-scrollbar {
+    width: 14px;
+    height: 14px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--panel-2);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--panel);
+    border: 2px solid;
+    border-color: var(--edge-light) var(--edge-dark) var(--edge-dark) var(--edge-light);
+  }
 }
 
-button {
-  font: inherit;
-  color: var(--text);
-  cursor: pointer;
-}
+/* The three looks every window is built from. A utility class on the same element always wins over them. */
+@layer components {
+  .bevel {
+    background: var(--panel);
+    border: 2px solid;
+    border-color: var(--edge-light) var(--edge-dark) var(--edge-dark) var(--edge-light);
+  }
 
-.bevel {
-  background: var(--panel);
-  border: 2px solid;
-  border-color: var(--edge-light) var(--edge-dark) var(--edge-dark) var(--edge-light);
-}
+  .sunken {
+    background: var(--panel-2-glass);
+    border: 2px solid;
+    border-color: var(--edge-dark) var(--edge-light) var(--edge-light) var(--edge-dark);
+  }
 
-.sunken {
-  background: var(--panel-2-glass);
-  border: 2px solid;
-  border-color: var(--edge-dark) var(--edge-light) var(--edge-light) var(--edge-dark);
-}
-
-.btn {
-  background: var(--panel);
-  border: 2px solid;
-  border-color: var(--edge-light) var(--edge-dark) var(--edge-dark) var(--edge-light);
-  padding: 3px 8px;
-}
-.btn:active,
-.btn.on {
-  border-color: var(--edge-dark) var(--edge-light) var(--edge-light) var(--edge-dark);
-}
-.btn:hover {
-  color: var(--cyan);
-}
-
-::-webkit-scrollbar {
-  width: 14px;
-  height: 14px;
-}
-::-webkit-scrollbar-track {
-  background: var(--panel-2);
-}
-::-webkit-scrollbar-thumb {
-  background: var(--panel);
-  border: 2px solid;
-  border-color: var(--edge-light) var(--edge-dark) var(--edge-dark) var(--edge-light);
+  .btn {
+    background: var(--panel);
+    border: 2px solid;
+    border-color: var(--edge-light) var(--edge-dark) var(--edge-dark) var(--edge-light);
+    padding: 3px 8px;
+  }
+  .btn:active,
+  .btn.on {
+    border-color: var(--edge-dark) var(--edge-light) var(--edge-light) var(--edge-dark);
+  }
+  .btn:hover {
+    color: var(--cyan);
+  }
 }
