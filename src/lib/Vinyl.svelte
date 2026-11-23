@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { player } from "./playback.svelte";
 
-  let { src }: { src: string | null } = $props();
+  let { src, allowVideo = true }: { src: string | null; allowVideo?: boolean } = $props();
 
   /** Turning the record one full turn moves the song this many seconds. */
   const SECONDS_PER_TURN = 3;
@@ -76,7 +76,7 @@
     if (!grabbing) return;
     grabbing = false;
     if (!held) {
-      if (performance.now() - downAt < CLICK_MS) player.toggleVinyl(); // a click turns it back into a picture
+      if (performance.now() - downAt < CLICK_MS) player.cycleView(allowVideo); // a click moves on to the next view
       return;
     }
     applySeek();
@@ -125,13 +125,13 @@
   bind:this={box}
   role="button"
   tabindex="0"
-  aria-label="Spinning record. Drag it to move through the song, or click it to go back to the picture."
-  title="Drag to scrub, click for the picture"
+  aria-label="Spinning record. Drag it to move through the song, or click it to switch the view."
+  title="Drag to scrub, click to switch view"
   onpointerdown={down}
   onpointermove={move}
   onpointerup={up}
   onpointercancel={up}
-  onkeydown={(e) => (e.key === "Enter" || e.key === "Escape") && player.toggleVinyl()}
+  onkeydown={(e) => (e.key === "Enter" || e.key === "Escape") && player.cycleView(allowVideo)}
 >
   <div class="disc" style="transform: rotate({angle}deg)">
     <div class="label" style={src ? `background-image: url("${src}")` : ""}></div>

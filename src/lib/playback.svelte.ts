@@ -3,6 +3,8 @@ import type { Track } from "./media";
 import { YouTubeEngine, YT_ENDED, YT_PAUSED, YT_PLAYING } from "./youtube";
 
 export type Repeat = "off" | "all" | "one";
+/** What the picture area shows: the still picture, the video, or a spinning vinyl record. */
+export type View = "picture" | "video" | "vinyl";
 
 /** The part of the player that is remembered between launches. */
 export interface SavedPlayer {
@@ -75,28 +77,54 @@ class Player {
     return !!this.current?.videoId;
   }
 
-  /** Whether the picture area should be open: YouTube follows the AUDIO/VIDEO toggle, local video always shows. */
-  get videoVisible(): boolean {
-    return this.isYouTube ? this.showVideo : !!this.current?.video;
+  /** Whether the song has a picture track to show: any YouTube video, or a local video file. */
+  get hasVideo(): boolean {
+    return this.isYouTube || !!this.current?.video;
   }
 
-  /** Picture to show in place of the video: YouTube in AUDIO mode, or a saved thumbnail for local audio. */
+  /** What the picture area shows right now. */
+  get view(): View {
+    if (this.vinyl && this.canVinyl) return "vinyl";
+    return this.hasVideo && this.showVideo ? "video" : "picture";
+  }
+
+  /** Whether the video area should be open. */
+  get videoVisible(): boolean {
+    return this.view === "video";
+  }
+
+  /** The song's still picture (shown on its own, and on the vinyl's label). */
   get thumbnailUrl(): string | null {
     const t = this.current;
     if (!t) return null;
-    if (t.videoId) return this.showVideo ? null : `https://i.ytimg.com/vi/${t.videoId}/mqdefault.jpg`;
-    if (!t.video && t.thumb) return convertFileSrc(t.thumb);
-    return null;
+    if (t.videoId) return `https://i.ytimg.com/vi/${t.videoId}/mqdefault.jpg`;
+    return t.thumb ? convertFileSrc(t.thumb) : null;
   }
 
   /** The vinyl needs a song that is a file on this computer: scrubbing a stream would stutter and buffer. */
   get canVinyl(): boolean {
-    const t = this.current;
-    return !!t?.path && !t.video;
+    return !!this.current?.path;
   }
 
-  toggleVinyl() {
-    this.vinyl = !this.vinyl;
+  /** The views that can be switched between for this song, in the order they come round. */
+  viewChoices(allowVideo = true): View[] {
+    const order: View[] = ["picture"];
+    if (allowVideo && this.hasVideo) order.push("video");
+    if (this.canVinyl) order.push("vinyl");
+    return order;
+  }
+
+  /**
+   * Go to the next view: picture, then video (when there is one), then vinyl (offline songs), then round again.
+   * The mini player passes `allowVideo = false`: its video can't be shown there, so it only swaps picture and vinyl
+   * and leaves the full window's video setting alone.
+   */
+  cycleView(allowVideo = true) {
+    const order = this.viewChoices(allowVideo);
+    const here = allowVideo ? this.view : this.view === "vinyl" ? "vinyl" : "picture";
+    const next = order[(Math.max(order.indexOf(here), 0) + 1) % order.length];
+    this.vinyl = next === "vinyl";
+    if (next !== "vinyl" && allowVideo && this.hasVideo) this.showVideo = next === "video";
   }
 
   /** The spectrum is only available for local files (YouTube's player doesn't let us listen in). */

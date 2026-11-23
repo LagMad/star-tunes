@@ -3,15 +3,21 @@
   import { player } from "./playback.svelte";
   import Vinyl from "./Vinyl.svelte";
 
-  // The song's picture. For an offline song, clicking it turns it into a spinning vinyl record.
-  let { src, placeholder = false }: { src: string | null; placeholder?: boolean } = $props();
+  // The song's picture. Clicking it moves on to the next view: video (if the song has one), then a
+  // vinyl record (offline songs), then back to the picture. The mini player has no video, so `mini` skips it.
+  let { src, placeholder = false, mini = false }: { src: string | null; placeholder?: boolean; mini?: boolean } = $props();
 
-  const vinylOn = $derived(player.vinyl && player.canVinyl);
+  const showing = $derived(mini ? (player.view === "vinyl" ? "vinyl" : "picture") : player.view);
+  const choices = $derived(player.viewChoices(!mini));
+  const nextName = $derived.by(() => {
+    const next = choices[(Math.max(choices.indexOf(showing), 0) + 1) % choices.length];
+    return next === "vinyl" ? "a vinyl record" : next === "video" ? "the video" : "the picture";
+  });
 </script>
 
-{#if vinylOn}
-  <div class="art sunken"><Vinyl {src} /></div>
-{:else if src || placeholder}
+{#if showing === "vinyl"}
+  <div class="art sunken"><Vinyl {src} allowVideo={!mini} /></div>
+{:else if showing === "picture" && (src || placeholder)}
   <div class="art sunken">
     {#if src}
       {#key src}
@@ -20,8 +26,8 @@
     {:else}
       <div class="none"><Icon name="audio_music_file" size={48} /><span>NO ART</span></div>
     {/if}
-    {#if player.canVinyl}
-      <button class="hit" title="Turn it into a vinyl record" aria-label="Turn the picture into a spinning vinyl record" onclick={() => player.toggleVinyl()}></button>
+    {#if choices.length > 1}
+      <button class="hit" title="Switch to {nextName}" aria-label="Switch the picture to {nextName}" onclick={() => player.cycleView(!mini)}></button>
     {/if}
   </div>
 {/if}

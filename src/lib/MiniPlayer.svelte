@@ -61,7 +61,7 @@
           <div class="menunote">Each module opens on a free edge of the player. Drag one against a window edge to attach it. Minimize shrinks it to an icon.</div>
         </div>
       {:else}
-        <Artwork src={art} placeholder />
+        <Artwork src={art} placeholder mini />
         <div class="src">{player.current ? (player.isYouTube ? "YOUTUBE" : "LOCAL FILE") : "NOTHING PLAYING"}</div>
         <div class="song">{player.current?.title ?? "Open Browse to pick a song"}</div>
         {#if player.error}<div class="err">{player.error}</div>{:else if player.loading}<div class="hint">Loading...</div>{/if}
