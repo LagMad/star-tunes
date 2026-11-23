@@ -130,8 +130,11 @@
     if (entry.is_dir) {
       go(entry.path);
     } else if (isMedia(entry.ext)) {
-      const tracks = toTracks(entries);
-      void hub.run("play", tracks, tracks.findIndex((t) => t.path === entry.path));
+      // Only this song: jump to it if it's already queued, otherwise add it to the end and play it.
+      // The rest of the folder stays out of the queue (right-click a folder to add all of it).
+      const queued = hub.queue.findIndex((t) => t.path === entry.path);
+      if (queued >= 0) void hub.run("playAt", queued);
+      else void hub.run("enqueue", toTracks(entries).filter((t) => t.path === entry.path), true);
     }
   }
 
