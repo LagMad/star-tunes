@@ -84,7 +84,7 @@ export class YouTubeEngine {
             const p: YTPlayer = new window.YT!.Player(mount, {
               width: "100%",
               height: "100%",
-              playerVars: { playsinline: 1, rel: 0 },
+              playerVars: { playsinline: 1, rel: 0, controls: 0 }, // our own controls run it; clicking the picture switches the view
               events: {
                 onReady: () => {
                   this.#player = p;

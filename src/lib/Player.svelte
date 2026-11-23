@@ -20,14 +20,13 @@
     {#if player.error}<div class="err">{player.error}</div>{/if}
   </div>
 
-  <div class="video sunken" class:shut={!player.videoVisible} bind:this={videoEl}></div>
-  <Artwork src={player.thumbnailUrl} />
-  {#if player.isYouTube}
-    <div class="mode">
-      <button class="btn" class:on={!player.showVideo} onclick={() => (player.showVideo = false)}>AUDIO</button>
-      <button class="btn" class:on={player.showVideo} onclick={() => (player.showVideo = true)}>VIDEO</button>
-    </div>
-  {/if}
+  <div class="video sunken" class:shut={!player.videoVisible} bind:this={videoEl}>
+    <!-- A YouTube frame keeps every click for itself, so an invisible button sits over the video to switch the view. -->
+    {#if player.videoVisible && player.viewChoices().length > 1}
+      <button class="cover" title="Switch the view" aria-label="Switch the picture to the next view" onclick={() => player.cycleView()}></button>
+    {/if}
+  </div>
+  <Artwork src={player.thumbnailUrl} placeholder={!!player.current} />
 
   <Spectrum />
 
@@ -100,9 +99,21 @@
     aspect-ratio: auto;
     border-width: 0;
   }
-  .mode {
-    display: flex;
-    gap: 4px;
+  .video {
+    position: relative;
+  }
+  .cover {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+  }
+  .cover:focus-visible {
+    outline: 2px solid var(--cyan);
+    outline-offset: -2px;
   }
   .controls {
     display: flex;
