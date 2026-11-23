@@ -1,11 +1,13 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
 
-  let { title, grow = false, children }: { title: string; grow?: boolean; children: Snippet } = $props();
+  // `onheader` makes the title bar a handle: pressing it starts moving the panel.
+  let { title, grow = false, onheader, children }: { title: string; grow?: boolean; onheader?: (e: PointerEvent) => void; children: Snippet } = $props();
 </script>
 
 <section class="panel bevel" class:grow>
-  <h2>{title}</h2>
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <h2 class:handle={!!onheader} onpointerdown={onheader}>{title}</h2>
   <div class="inner">
     {@render children()}
   </div>
@@ -29,6 +31,11 @@
     font-weight: 400;
     background: var(--title);
     color: #fff;
+  }
+  h2.handle {
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
   }
   .inner {
     flex: 1;

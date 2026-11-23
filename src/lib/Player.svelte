@@ -83,6 +83,9 @@
     aspect-ratio: 16 / 9;
     flex: none;
     overflow: hidden;
+    /* In a wide column the picture stays a sensible size instead of filling it. */
+    max-width: calc(45vh * 16 / 9);
+    margin-inline: auto;
   }
   /* Audio-only: keep the iframe alive (it must stay rendered to keep playing) but collapse it. */
   .video.shut {

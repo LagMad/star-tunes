@@ -1,0 +1,102 @@
+// Where the panels sit in Full mode: two columns, each a stack. Pure functions, no window needed.
+
+export type PanelId = "browse" | "player" | "dropper" | "downloads" | "queue";
+
+export interface FullLayout {
+  left: PanelId[];
+  right: PanelId[];
+}
+
+export type Column = "left" | "right";
+
+export interface PanelRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export const PANEL_IDS: PanelId[] = ["browse", "player", "dropper", "downloads", "queue"];
+
+/** Panels that stretch to fill what is left of their column; the others keep their natural height. */
+export const GROWS: Record<PanelId, boolean> = { browse: true, player: false, dropper: false, downloads: false, queue: true };
+
+export const SIDE_W = 420;
+export const GAP = 8;
+const MIN_GROW = 140;
+const GUESS_H = 200; // until a panel has been measured
+
+export const defaultLayout = (): FullLayout => ({ left: ["browse"], right: ["player", "dropper", "downloads", "queue"] });
+
+/** Accepts a saved layout only if it lists every panel exactly once; otherwise the default. */
+export function normalizeLayout(value: unknown): FullLayout {
+  const v = value as Partial<FullLayout> | null;
+  if (!v || !Array.isArray(v.left) || !Array.isArray(v.right)) return defaultLayout();
+  const all = [...v.left, ...v.right];
+  const ok = all.length === PANEL_IDS.length && PANEL_IDS.every((id) => all.filter((x) => x === id).length === 1);
+  return ok ? { left: [...v.left], right: [...v.right] } : defaultLayout();
+}
+
+function without(layout: FullLayout, id: PanelId): FullLayout {
+  return { left: layout.left.filter((x) => x !== id), right: layout.right.filter((x) => x !== id) };
+}
+
+/** Put `id` in `column`, just before `before` (or at the end when `before` is null). */
+export function moveTo(layout: FullLayout, id: PanelId, column: Column, before: PanelId | null): FullLayout {
+  const out = without(layout, id);
+  const list = out[column];
+  const at = before ? list.indexOf(before) : -1;
+  list.splice(at < 0 ? list.length : at, 0, id);
+  return out;
+}
+
+/** Sizes for every shown panel. `heights` holds the natural height of each panel as last measured. */
+export function computeRects(
+  layout: FullLayout,
+  shown: ReadonlySet<PanelId>,
+  heights: Partial<Record<PanelId, number>>,
+  box: { w: number; h: number },
+): Partial<Record<PanelId, PanelRect>> {
+  const leftW = Math.max(200, box.w - SIDE_W - GAP);
+  const cols: [Column, number, number][] = [
+    ["left", 0, leftW],
+    ["right", leftW + GAP, SIDE_W],
+  ];
+  const rects: Partial<Record<PanelId, PanelRect>> = {};
+  for (const [name, x, w] of cols) {
+    const ids = layout[name].filter((id) => shown.has(id));
+    const natural = ids.filter((id) => !GROWS[id]).reduce((sum, id) => sum + (heights[id] ?? GUESS_H), 0);
+    const growers = ids.filter((id) => GROWS[id]).length;
+    const free = box.h - natural - GAP * Math.max(0, ids.length - 1);
+    const growH = growers ? Math.max(MIN_GROW, free / growers) : 0;
+    let y = 0;
+    for (const id of ids) {
+      const h = GROWS[id] ? growH : (heights[id] ?? GUESS_H);
+      rects[id] = { x, y, w, h };
+      y += h + GAP;
+    }
+  }
+  return rects;
+}
+
+/** Where a panel dragged to (px, py), measured in the layout area, would land. */
+export function dropTarget(
+  layout: FullLayout,
+  shown: ReadonlySet<PanelId>,
+  heights: Partial<Record<PanelId, number>>,
+  box: { w: number; h: number },
+  dragged: PanelId,
+  px: number,
+  py: number,
+): { column: Column; before: PanelId | null } {
+  const rest = without(layout, dragged);
+  const rects = computeRects(rest, shown, heights, box);
+  const leftW = Math.max(200, box.w - SIDE_W - GAP);
+  const column: Column = px < leftW + GAP / 2 ? "left" : "right";
+  const others = rest[column].filter((id) => shown.has(id));
+  const before = others.find((id) => {
+    const r = rects[id]!;
+    return py < r.y + r.h / 2;
+  });
+  return { column, before: before ?? null };
+}
