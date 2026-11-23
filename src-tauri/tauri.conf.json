@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "star-tunes",
+  "productName": "Star Tunes",
   "version": "0.1.0",
   "identifier": "com.startunes.app",
   "build": {

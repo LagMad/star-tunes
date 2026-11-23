@@ -42,6 +42,14 @@ const suppressFollow = new Map<string, string>();
 const lastResize = new Map<string, number>(); // when each window last changed size
 const ownMoveAt = new Map<string, number>(); // when we last moved each window ourselves
 const snapTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const wanted = new Map<string, { x: number; y: number }>(); // the newest position asked for, per window
+const flights = new Map<string, Promise<void>>(); // windows currently being moved
+/**
+ * A window being dragged by the user, and where its attached windows are relative to it. Every move places
+ * them from these fixed offsets, so a late or repeated report can never make them lag a little more each time.
+ */
+let gesture: { leader: string; offsets: Map<string, { dx: number; dy: number }>; timer: ReturnType<typeof setTimeout> | undefined } | null = null;
+const GESTURE_IDLE_MS = 300;
 let scale = 1;
 /**
  * False while the saved layout is still being restored at startup. Until then nothing may write the
@@ -77,16 +85,35 @@ function connected(start: string, blocked = new Set<string>()): string[] {
   return [...seen];
 }
 
-async function moveTo(label: string, x: number, y: number) {
+/**
+ * Move a window. Requests for the same window are sent one at a time, newest wins, so a slow request
+ * can never land after a newer one and leave the window behind. Resolves once the window has stopped moving.
+ */
+function moveTo(label: string, x: number, y: number): Promise<void> {
   const rect = rects.get(label);
-  if (!rect || (rect.x === x && rect.y === y)) return;
+  if (!rect || (rect.x === x && rect.y === y)) return flights.get(label) ?? Promise.resolve();
   rect.x = x;
   rect.y = y;
   ownMoveAt.set(label, Date.now());
-  try {
-    await winOf(label)?.setPosition(new PhysicalPosition(x, y));
-  } catch {
-    // the window was closed while we were moving it
+  wanted.set(label, { x, y });
+  let flight = flights.get(label);
+  if (!flight) {
+    flight = pump(label).finally(() => flights.delete(label));
+    flights.set(label, flight);
+  }
+  return flight;
+}
+
+async function pump(label: string) {
+  for (let next = wanted.get(label); next; next = wanted.get(label)) {
+    wanted.delete(label);
+    try {
+      await winOf(label)?.setPosition(new PhysicalPosition(next.x, next.y));
+    } catch {
+      wanted.delete(label); // the window was closed while we were moving it
+      return;
+    }
+    ownMoveAt.set(label, Date.now());
   }
 }
 
@@ -98,6 +125,17 @@ async function moveGroup(labels: Iterable<string>, dx: number, dy: number) {
       return r ? moveTo(label, r.x + dx, r.y + dy) : undefined;
     }),
   );
+}
+
+/** Start a drag: remember where every attached window sits relative to the one being dragged. */
+function startGesture(leader: string) {
+  const lead = rects.get(leader)!;
+  const offsets = new Map<string, { dx: number; dy: number }>();
+  for (const label of connected(leader)) {
+    const r = rects.get(label);
+    if (r) offsets.set(label, { dx: r.x - lead.x, dy: r.y - lead.y });
+  }
+  gesture = { leader, offsets, timer: undefined };
 }
 
 /** The windows snapped directly to this one. */
@@ -138,20 +176,24 @@ function syncSession() {
 function onMoved(label: string, x: number, y: number) {
   const rect = rects.get(label);
   if (!rect) return;
+  // An attached window reporting a move we asked for while its neighbour is being dragged: nothing to do.
+  if (gesture?.offsets.has(label)) return;
   if (Date.now() - (ownMoveAt.get(label) ?? 0) < ECHO_WINDOW_MS) {
     // Our own move coming back. Trust the position the OS reports, so rounding can't pile up.
     rect.x = x;
     rect.y = y;
     return;
   }
-  const dx = x - rect.x;
-  const dy = y - rect.y;
-  if (!dx && !dy) return;
+  if (rect.x === x && rect.y === y) return;
+  // Dragging the top or left edge of a window to resize it also moves it; that shouldn't drag the others along.
+  const dragging = Date.now() - (lastResize.get(label) ?? 0) > 120;
+  if (dragging && gesture?.leader !== label) startGesture(label); // offsets are taken before this window's new position is stored
   rect.x = x;
   rect.y = y;
-  // Dragging the top or left edge of a window to resize it also moves it; that shouldn't drag the others along.
-  if (Date.now() - (lastResize.get(label) ?? 0) > 120) {
-    void moveGroup(connected(label), dx, dy);
+  if (dragging && gesture) {
+    for (const [other, o] of gesture.offsets) void moveTo(other, x + o.dx, y + o.dy);
+    clearTimeout(gesture.timer);
+    gesture.timer = setTimeout(() => (gesture = null), GESTURE_IDLE_MS);
     scheduleSnap(label);
   }
   syncSession();
@@ -222,6 +264,10 @@ async function trySnap(label: string) {
   }
   if (!best) return;
   await moveGroup(group, best.dx, best.dy);
+  if (gesture?.leader === label) {
+    clearTimeout(gesture.timer);
+    gesture = null; // snapping changed the spacing; the next drag measures it afresh
+  }
   links.add(linkKey(label, best.other));
   syncSession();
 }
@@ -254,6 +300,11 @@ function forget(label: string) {
   minimized.delete(label);
   suppressFollow.delete(label);
   ownMoveAt.delete(label);
+  wanted.delete(label);
+  if (gesture?.leader === label) {
+    clearTimeout(gesture.timer);
+    gesture = null;
+  } else gesture?.offsets.delete(label);
   lastResize.delete(label);
   clearTimeout(snapTimers.get(label));
   for (const key of [...links]) if (key.split("|").includes(label)) links.delete(key);
