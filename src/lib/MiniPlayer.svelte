@@ -62,9 +62,15 @@
         </div>
       {:else}
         <Artwork src={art} placeholder mini />
-        <div class="src">{player.current ? (player.isYouTube ? "YOUTUBE" : "LOCAL FILE") : "NOTHING PLAYING"}</div>
+        <!-- Problems and loading show on the label line, so the screen never grows taller. -->
+        {#if player.error}
+          <div class="src err" title={player.error}>{player.error}</div>
+        {:else if player.loading}
+          <div class="src hint">Loading...</div>
+        {:else}
+          <div class="src">{player.current ? (player.isYouTube ? "YOUTUBE" : "LOCAL FILE") : "NOTHING PLAYING"}</div>
+        {/if}
         <div class="song">{player.current?.title ?? "Open Browse to pick a song"}</div>
-        {#if player.error}<div class="err">{player.error}</div>{:else if player.loading}<div class="hint">Loading...</div>{/if}
         <SeekBar />
         <Spectrum compact />
         <div class="status">
@@ -77,8 +83,8 @@
           >
             <RepeatIcon mode={player.repeat} size={18} />
           </button>
+          <VolumeBar />
         </div>
-        <VolumeBar />
       {/if}
     </div>
 
@@ -128,10 +134,14 @@
   .src {
     font-size: 11px;
     color: var(--magenta);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .song {
     color: var(--cyan);
     line-height: 1.3;
+    min-height: 2.6em; /* always two lines tall, so the layout doesn't jump between short and long titles */
     display: -webkit-box;
     -webkit-line-clamp: 2;
     line-clamp: 2;
@@ -147,13 +157,20 @@
     font-size: 11px;
     color: var(--dim);
   }
+  /* Repeat and volume share one line, the volume bar taking the rest of it. */
   .status {
     display: flex;
     align-items: center;
+    gap: 8px;
     font-size: 11px;
     color: var(--dim);
   }
+  .status > :global(.vol) {
+    flex: 1;
+    min-width: 0;
+  }
   .chip {
+    display: flex;
     background: none;
     border: none;
     padding: 0;

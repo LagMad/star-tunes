@@ -5,7 +5,7 @@ import { dock } from "./dock.svelte";
 import { session, type Mode, type Rect } from "./session.svelte";
 
 /** Size of the mini player in logical pixels. */
-const MINI = { w: 300, h: 570 };
+const MINI = { w: 300, h: 555 };
 const FULL_MIN = { w: 960, h: 640 };
 const FULL_DEFAULT = { w: 1280, h: 820 };
 

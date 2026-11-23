@@ -23,7 +23,7 @@ Colors are CSS variables in `src/app.css`. Use them; don't hard-code hex in comp
 - Bevels: raised for buttons and panels, `sunken` class for wells (screens, lists, inputs). Pressed state inverts the bevel.
 - Icons: aconfuseddragon Windows 95 Plus packs in `static/icons`, shown through `Icon.svelte` at 16 or 32 px with `image-rendering: pixelated`. Keep the CC BY 4.0 credit in the About dialog.
 - Artwork: a song's own thumbnail only, never a stock image. Audio-only playback shows the thumbnail; video shows only when the user turns video on.
-- Mini mode: iPod layout, 300x570 logical px: screen on top (artwork, source label, title, seek bar, spectrum, REP, volume), pixel click-wheel below (MENU, |<, >|, SHUF, center play/pause).
+- Mini mode: iPod layout, 300x555 logical px: screen on top (artwork, source label or error, two-line title, seek bar, spectrum, repeat icon beside the volume bar), pixel click-wheel below (MENU, |<, >|, SHUF, center play/pause).
 - Hover: fill with `--cyan` and text `--space`. Active/on: `--lime` text.
 
 ## Code style

@@ -48,11 +48,12 @@
     >
       <RepeatIcon mode={player.repeat} />
     </button>
-    <label class="vol">
-      VOL
-      <input type="range" min="0" max="1" step="0.01" value={player.volume} oninput={(e) => player.setVolume(+e.currentTarget.value)} />
-    </label>
   </div>
+
+  <label class="vol">
+    VOL
+    <input type="range" min="0" max="1" step="0.01" value={player.volume} oninput={(e) => player.setVolume(+e.currentTarget.value)} />
+  </label>
 </div>
 
 <style>
@@ -115,11 +116,19 @@
     outline: 2px solid var(--cyan);
     outline-offset: -2px;
   }
+  /* The buttons share the whole width evenly, with no gap left at the end of the row. */
   .controls {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
+    align-items: stretch;
     gap: 6px;
+  }
+  .controls .btn {
+    flex: 1;
+    min-width: 0;
+    padding-inline: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
   .opt.on {
     color: var(--lime);
@@ -129,14 +138,14 @@
     color: var(--lime);
   }
   .vol {
-    margin-left: auto;
     display: flex;
     align-items: center;
     gap: 6px;
     font-size: 11px;
   }
   .vol input {
-    width: 90px;
+    flex: 1;
+    min-width: 0;
     accent-color: var(--cyan);
   }
 </style>
