@@ -5,6 +5,7 @@
   import Icon from "./Icon.svelte";
   import { MODULE_NAMES, MODULES } from "./modules";
   import { player } from "./playback.svelte";
+  import RepeatIcon from "./RepeatIcon.svelte";
   import SeekBar from "./SeekBar.svelte";
   import Spectrum from "./Spectrum.svelte";
   import TitleBar from "./TitleBar.svelte";
@@ -67,8 +68,14 @@
         <SeekBar />
         <Spectrum compact />
         <div class="status">
-          <button class="chip" class:on={player.repeat !== "off"} onclick={() => player.cycleRepeat()}>
-            REP{player.repeat === "all" ? " ALL" : player.repeat === "one" ? " ONE" : ""}
+          <button
+            class="chip"
+            class:on={player.repeat !== "off"}
+            onclick={() => player.cycleRepeat()}
+            aria-label="Repeat: {player.repeat}"
+            title={player.repeat === "all" ? "Repeating the whole queue" : player.repeat === "one" ? "Repeating this song" : "Repeat is off"}
+          >
+            <RepeatIcon mode={player.repeat} size={18} />
           </button>
         </div>
         <VolumeBar />

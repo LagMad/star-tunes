@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import Artwork from "./Artwork.svelte";
   import { player } from "./playback.svelte";
+  import RepeatIcon from "./RepeatIcon.svelte";
   import SeekBar from "./SeekBar.svelte";
   import Spectrum from "./Spectrum.svelte";
 
@@ -39,8 +40,14 @@
     </button>
     <button class="btn" onclick={() => player.next()} aria-label="Next">&gt;|</button>
     <button class="btn opt" class:on={player.shuffle} onclick={() => player.toggleShuffle()} aria-pressed={player.shuffle}>SHUF</button>
-    <button class="btn opt" class:on={player.repeat !== "off"} onclick={() => player.cycleRepeat()} aria-label="Repeat: {player.repeat}">
-      REP{player.repeat === "all" ? " ALL" : player.repeat === "one" ? " ONE" : ""}
+    <button
+      class="btn opt"
+      class:on={player.repeat !== "off"}
+      onclick={() => player.cycleRepeat()}
+      aria-label="Repeat: {player.repeat}"
+      title={player.repeat === "all" ? "Repeating the whole queue" : player.repeat === "one" ? "Repeating this song" : "Repeat is off"}
+    >
+      <RepeatIcon mode={player.repeat} />
     </button>
     <label class="vol">
       VOL
