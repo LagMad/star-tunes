@@ -5,6 +5,8 @@ export type PanelId = "browse" | "player" | "dropper" | "downloads" | "queue";
 export interface FullLayout {
   left: PanelId[];
   right: PanelId[];
+  /** Panels the user closed. They keep their place in the columns so reopening puts them back. */
+  closed: PanelId[];
 }
 
 export type Column = "left" | "right";
@@ -26,7 +28,7 @@ export const GAP = 8;
 const MIN_GROW = 140;
 const GUESS_H = 200; // until a panel has been measured
 
-export const defaultLayout = (): FullLayout => ({ left: ["browse"], right: ["player", "dropper", "downloads", "queue"] });
+export const defaultLayout = (): FullLayout => ({ left: ["browse"], right: ["player", "dropper", "downloads", "queue"], closed: [] });
 
 /** Accepts a saved layout only if it lists every panel exactly once; otherwise the default. */
 export function normalizeLayout(value: unknown): FullLayout {
@@ -34,11 +36,19 @@ export function normalizeLayout(value: unknown): FullLayout {
   if (!v || !Array.isArray(v.left) || !Array.isArray(v.right)) return defaultLayout();
   const all = [...v.left, ...v.right];
   const ok = all.length === PANEL_IDS.length && PANEL_IDS.every((id) => all.filter((x) => x === id).length === 1);
-  return ok ? { left: [...v.left], right: [...v.right] } : defaultLayout();
+  if (!ok) return defaultLayout();
+  const closed = Array.isArray(v.closed) ? PANEL_IDS.filter((id) => v.closed!.includes(id)) : [];
+  return { left: [...v.left], right: [...v.right], closed };
 }
 
 function without(layout: FullLayout, id: PanelId): FullLayout {
-  return { left: layout.left.filter((x) => x !== id), right: layout.right.filter((x) => x !== id) };
+  return { left: layout.left.filter((x) => x !== id), right: layout.right.filter((x) => x !== id), closed: layout.closed };
+}
+
+/** Close a panel, or open it again when it is closed. */
+export function toggleClosed(layout: FullLayout, id: PanelId): FullLayout {
+  const closed = layout.closed.includes(id) ? layout.closed.filter((x) => x !== id) : [...layout.closed, id];
+  return { ...layout, closed };
 }
 
 /** Put `id` in `column`, just before `before` (or at the end when `before` is null). */

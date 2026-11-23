@@ -1,6 +1,7 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { getCurrentWindow } from "@tauri-apps/api/window";
+  import type { Snippet } from "svelte";
   import Icon from "./Icon.svelte";
 
   let {
@@ -8,7 +9,8 @@
     onmode,
     modeLabel,
     compact = false,
-  }: { onabout: () => void; onmode: () => void; modeLabel: string; compact?: boolean } = $props();
+    children,
+  }: { onabout: () => void; onmode: () => void; modeLabel: string; compact?: boolean; children?: Snippet } = $props();
 </script>
 
 <!-- The native frame is turned off in tauri.conf.json; this bar replaces it. -->
@@ -16,6 +18,7 @@
   <span class="logo"><Icon name="audio_music_file" size={compact ? 16 : 20} /></span>
   <span class="name">STAR PLAYER</span>
   <span class="spacer"></span>
+  {@render children?.()}
   <button class="btn" aria-label="About and shortcuts" onclick={onabout}>?</button>
   <button class="btn" aria-label="Switch to {modeLabel.toLowerCase()} mode" onclick={onmode}>{modeLabel}</button>
   <button class="btn" aria-label="Minimize" onclick={() => getCurrentWindow().minimize()}>_</button>

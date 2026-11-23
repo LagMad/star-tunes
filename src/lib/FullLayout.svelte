@@ -3,7 +3,7 @@
   import DownloadList from "./DownloadList.svelte";
   import Dropper from "./Dropper.svelte";
   import Explorer from "./Explorer.svelte";
-  import { computeRects, dropTarget, GROWS, moveTo, PANEL_IDS, type Column, type PanelId } from "./fullLayout";
+  import { computeRects, dropTarget, GROWS, moveTo, PANEL_IDS, toggleClosed, type Column, type PanelId } from "./fullLayout";
   import { hub } from "./hub.svelte";
   import Panel from "./Panel.svelte";
   import Player from "./Player.svelte";
@@ -24,7 +24,10 @@
   let areaH = $state(0);
   const box = $derived({ w: Math.max(0, areaW - 2 * PAD), h: Math.max(0, areaH - 2 * PAD) });
   let heights = $state<Partial<Record<PanelId, number>>>({});
-  const shown = $derived(new Set<PanelId>(PANEL_IDS.filter((id) => id !== "downloads" || hub.jobs.length > 0)));
+  // Closed panels stay in the page (the player keeps playing) but are invisible and take no room.
+  const present = $derived(new Set<PanelId>(PANEL_IDS.filter((id) => id !== "downloads" || hub.jobs.length > 0)));
+  const shown = $derived(new Set<PanelId>([...present].filter((id) => !session.fullLayout.closed.includes(id))));
+  let menuOpen = $state(false);
 
   // The panel being carried, and where it would land if let go now.
   let drag = $state<{ id: PanelId; w: number; h: number; column: Column; before: PanelId | null } | null>(null);
@@ -37,6 +40,8 @@
   // While dragging, every other panel already shows its place as if the panel had been dropped.
   const layout = $derived(drag ? moveTo(session.fullLayout, drag.id, drag.column, drag.before) : session.fullLayout);
   const rects = $derived(computeRects(layout, shown, heights, box));
+  // Where each panel would sit if everything were open: a closed panel waits there, so reopening needs no slide.
+  const homes = $derived(computeRects(layout, present, heights, box));
   const contentH = $derived(Math.max(box.h, ...PANEL_IDS.map((id) => (rects[id] ? rects[id].y + rects[id].h : 0))));
   const landing = $derived(drag ? rects[drag.id] : undefined);
 
@@ -76,13 +81,21 @@
 
   function slotStyle(id: PanelId): string {
     if (drag?.id === id) return `left:${dragPos.x}px;top:${dragPos.y}px;width:${drag.w}px;height:${drag.h}px`;
-    const r = rects[id];
+    const r = rects[id] ?? homes[id];
     if (!r) return "visibility:hidden";
     return `left:${r.x}px;top:${r.y}px;width:${r.w}px;` + (GROWS[id] ? `height:${r.h}px` : "");
+  }
+
+  const toggle = (id: PanelId) => (session.fullLayout = toggleClosed(session.fullLayout, id));
+  const isOpen = (id: PanelId) => !session.fullLayout.closed.includes(id);
+
+  function outside(e: PointerEvent) {
+    if (menuOpen && !(e.target as Element | null)?.closest(".panelmenu")) menuOpen = false;
   }
 </script>
 
 <svelte:window
+  onpointerdown={outside}
   onpointermove={move}
   onpointerup={() => end(true)}
   onpointercancel={() => end(false)}
@@ -91,15 +104,39 @@
 />
 
 <div class="app" class:away={hidden} class:carrying={!!drag} inert={hidden}>
-  <TitleBar {onabout} onmode={onmini} modeLabel="MINI" />
+  <TitleBar {onabout} onmode={onmini} modeLabel="MINI">
+    <span class="panelmenu">
+      <button class="btn" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}>PANELS</button>
+      {#if menuOpen}
+        <div class="menu bevel">
+          {#each PANEL_IDS as id}
+            <button class="item" onclick={() => toggle(id)}>
+              <span class="label">{TITLES[id]}</span>
+              <span class="check">{isOpen(id) ? "[X]" : "[ ]"}</span>
+            </button>
+          {/each}
+          <div class="note">Downloads shows up when something is downloading.</div>
+        </div>
+      {/if}
+    </span>
+  </TitleBar>
   <main bind:clientWidth={areaW} bind:clientHeight={areaH}>
     <div class="stage" style="height:{contentH}px" bind:this={stage}>
       {#if landing}
         <div class="landing" class:animate style="left:{landing.x}px;top:{landing.y}px;width:{landing.w}px;height:{landing.h}px"><span>DROP HERE</span></div>
       {/if}
-      {#each PANEL_IDS.filter((id) => shown.has(id)) as id (id)}
-        <div class="slot" class:animate class:grow={GROWS[id]} class:carried={drag?.id === id} style={slotStyle(id)} bind:clientHeight={heights[id]}>
-          <Panel title={TITLES[id]} onheader={(e) => begin(id, e)}>
+      {#each PANEL_IDS.filter((id) => present.has(id)) as id (id)}
+        <div
+          class="slot"
+          class:animate
+          class:grow={GROWS[id]}
+          class:carried={drag?.id === id}
+          class:closed={!shown.has(id)}
+          inert={!shown.has(id)}
+          style={slotStyle(id)}
+          bind:clientHeight={heights[id]}
+        >
+          <Panel title={TITLES[id]} onheader={(e) => begin(id, e)} onclose={() => toggle(id)}>
             {#if id === "browse"}<Explorer />
             {:else if id === "player"}<Player />
             {:else if id === "dropper"}<Dropper />
@@ -154,6 +191,48 @@
   .slot.grow > :global(.panel),
   .slot.carried > :global(.panel) {
     height: 100%;
+  }
+  .slot.closed {
+    visibility: hidden;
+    pointer-events: none;
+    z-index: -1;
+  }
+  .panelmenu {
+    position: relative;
+  }
+  .menu {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    margin-top: 4px;
+    z-index: 60;
+    min-width: 170px;
+    padding: 4px;
+    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .item {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    background: none;
+    border: none;
+    text-align: left;
+    padding: 4px;
+    font-size: 11px;
+  }
+  .item:hover {
+    background: var(--cyan);
+    color: var(--space);
+  }
+  .note {
+    margin-top: 4px;
+    padding: 0 4px;
+    font-size: 11px;
+    color: var(--dim);
+    line-height: 1.4;
   }
   .slot.carried {
     z-index: 40;
