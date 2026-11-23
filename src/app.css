@@ -1,0 +1,86 @@
+:root {
+  --space: #07071a;
+  --panel: #14143a;
+  --panel-2: #0c0c28;
+  --edge-light: #7b7bff;
+  --edge-dark: #05051a;
+  --title: #6a1bff;
+  --text: #cfd8ff;
+  --dim: #6c74a8;
+  --cyan: #00e5ff;
+  --magenta: #ff3df2;
+  --lime: #b6ff3d;
+  --yellow: #ffe14d;
+  --font: "Silkscreen", monospace;
+  /* See-through versions of the panel colors, so the stars show behind the windows. */
+  --panel-glass: rgba(20, 20, 58, 0.5);
+  --panel-2-glass: rgba(12, 12, 40, 0.38);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--space);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 12px;
+  user-select: none;
+  -webkit-font-smoothing: none;
+}
+
+img {
+  image-rendering: pixelated;
+}
+
+button {
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.bevel {
+  background: var(--panel);
+  border: 2px solid;
+  border-color: var(--edge-light) var(--edge-dark) var(--edge-dark) var(--edge-light);
+}
+
+.sunken {
+  background: var(--panel-2-glass);
+  border: 2px solid;
+  border-color: var(--edge-dark) var(--edge-light) var(--edge-light) var(--edge-dark);
+}
+
+.btn {
+  background: var(--panel);
+  border: 2px solid;
+  border-color: var(--edge-light) var(--edge-dark) var(--edge-dark) var(--edge-light);
+  padding: 3px 8px;
+}
+.btn:active,
+.btn.on {
+  border-color: var(--edge-dark) var(--edge-light) var(--edge-light) var(--edge-dark);
+}
+.btn:hover {
+  color: var(--cyan);
+}
+
+::-webkit-scrollbar {
+  width: 14px;
+  height: 14px;
+}
+::-webkit-scrollbar-track {
+  background: var(--panel-2);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--panel);
+  border: 2px solid;
+  border-color: var(--edge-light) var(--edge-dark) var(--edge-dark) var(--edge-light);
+}
