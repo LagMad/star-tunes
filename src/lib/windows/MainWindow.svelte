@@ -6,8 +6,11 @@
   import { registerHostCommands } from "$lib/core/hostCommands";
   import MiniPlayer from "$lib/player/MiniPlayer.svelte";
   import Modal from "$lib/ui/Modal.svelte";
+  import { invoke } from "@tauri-apps/api/core";
   import { applyMode } from "./mode";
   import { session } from "$lib/core/session.svelte";
+  import { settings } from "$lib/core/settings.svelte";
+  import { applyTheme } from "$lib/core/theme";
   import { keyToAction, SHORTCUTS } from "$lib/player/shortcuts";
   import Sky from "$lib/ui/Sky.svelte";
 
@@ -24,6 +27,8 @@
         console.error("Pop-out windows won't be able to reach the player", e);
       }
       await session.load();
+      // "Start in" overrides the mode the app was closed in.
+      if (settings.data.startMode !== "last") session.mode = settings.data.startMode;
       try {
         await dock.init();
         if (session.mode === "mini") {
@@ -46,6 +51,22 @@
     JSON.stringify(session.snapshot()); // reading it all is what makes this re-run on any change
     const timer = setTimeout(() => void session.save().catch(() => {}), 600);
     return () => clearTimeout(timer);
+  });
+
+  $effect(() => applyTheme(settings.data));
+
+  // The tray and the startup entry belong to Windows, so the Rust side carries these two out.
+  // Waiting for the saved session avoids switching them off just because nothing was loaded yet.
+  // (Derived values only notify when they really change, so dragging a color doesn't call Rust.)
+  const inBackground = $derived(settings.data.runInBackground);
+  const onStartup = $derived(settings.data.openOnStartup);
+  $effect(() => {
+    if (!session.ready) return;
+    void invoke("set_run_in_background", { enabled: inBackground }).catch((e) => console.error(e));
+  });
+  $effect(() => {
+    if (!session.ready) return;
+    void invoke("set_open_on_startup", { enabled: onStartup }).catch((e) => console.error(e));
   });
 
   const toMini = () => applyMode("mini").catch((e) => console.error(e));

@@ -9,6 +9,7 @@
   import Player from "$lib/player/Player.svelte";
   import Queue from "$lib/player/Queue.svelte";
   import { session } from "$lib/core/session.svelte";
+  import Settings from "$lib/settings/Settings.svelte";
   import TitleBar from "$lib/ui/TitleBar.svelte";
 
   // While the mini player is showing, this stays alive but off-screen: the player's audio and the
@@ -19,7 +20,7 @@
   const slide = "transition-[left,top,width,height] duration-160 ease-[ease]";
 
   const PAD = 8; // matches the padding of <main>
-  const TITLES: Record<PanelId, string> = { browse: "BROWSE", player: "NOW PLAYING", dropper: "LINK DROPPER", downloads: "DOWNLOADS", queue: "QUEUE" };
+  const TITLES: Record<PanelId, string> = { browse: "BROWSE", player: "NOW PLAYING", dropper: "LINK DROPPER", downloads: "DOWNLOADS", queue: "QUEUE", settings: "SETTINGS" };
 
   // Panels never change place in the page itself (moving the video player's element would stop its
   // playback). Each one is positioned from the layout instead, so rearranging is only a change of numbers.
@@ -153,7 +154,8 @@
             {:else if id === "player"}<Player />
             {:else if id === "dropper"}<Dropper />
             {:else if id === "downloads"}<DownloadList />
-            {:else}<Queue />{/if}
+            {:else if id === "queue"}<Queue />
+            {:else}<Settings />{/if}
           </Panel>
         </div>
       {/each}

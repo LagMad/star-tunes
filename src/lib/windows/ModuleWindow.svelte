@@ -8,9 +8,14 @@
   import { MODULES, type ModuleName } from "./modules";
   import Queue from "$lib/player/Queue.svelte";
   import { keyToAction } from "$lib/player/shortcuts";
+  import Settings from "$lib/settings/Settings.svelte";
   import Sky from "$lib/ui/Sky.svelte";
+  import { applyTheme } from "$lib/core/theme";
 
   let { name }: { name: ModuleName } = $props();
+
+  // This window is its own web page, so it applies the theme itself, from the main window's settings.
+  $effect(() => applyTheme(hub.settings));
 
   const bar = "btn px-1.5 py-0 text-sm leading-[14px] disabled:cursor-default disabled:opacity-40";
 
@@ -82,8 +87,10 @@
       <Dropper />
     {:else if name === "downloads"}
       <DownloadList />
-    {:else}
+    {:else if name === "queue"}
       <Queue />
+    {:else}
+      <Settings />
     {/if}
   </div>
 </div>

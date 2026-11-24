@@ -31,5 +31,5 @@
   {#if !compact}
     <button class={["btn", btn]} aria-label="Maximize" onclick={() => getCurrentWindow().toggleMaximize()}>[ ]</button>
   {/if}
-  <button class={["btn hover:text-magenta", btn]} aria-label="Close" onclick={() => invoke("quit_app")}>X</button>
+  <button class={["btn hover:text-magenta", btn]} aria-label="Close" onclick={() => invoke("close_app")}>X</button>
 </header>

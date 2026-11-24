@@ -4,6 +4,7 @@ import { downloads } from "$lib/library/downloads.svelte";
 import { handlers } from "./hub.svelte";
 import { player } from "$lib/player/playback.svelte";
 import { session } from "./session.svelte";
+import { settings } from "./settings.svelte";
 import type { Action } from "$lib/player/shortcuts";
 
 /** Carry out a keyboard shortcut. */
@@ -50,4 +51,5 @@ export function registerHostCommands() {
     session.folder = path;
   };
   handlers.shortcut = doAction;
+  handlers.setSettings = (patch) => settings.update(patch);
 }

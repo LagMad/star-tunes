@@ -12,6 +12,8 @@ import { downloads, type Job, type JobKind } from "$lib/library/downloads.svelte
 import type { Track } from "$lib/player/media";
 import { player } from "$lib/player/playback.svelte";
 import { session } from "./session.svelte";
+import { settings } from "./settings.svelte";
+import { defaultSettings, type SettingsData } from "./theme";
 import type { Action } from "$lib/player/shortcuts";
 
 function windowLabel(): string {
@@ -42,6 +44,8 @@ export interface Commands {
   updateYtdlp: [];
   setFolder: [path: string];
   shortcut: [action: Action];
+  /** Change some settings; fields left out stay as they are. */
+  setSettings: [patch: Partial<SettingsData>];
   /** A pop-out window asking the dock to move, shade or close it. */
   dock: [windowLabel: string, action: "minimize" | "detach" | "attach" | "close"];
 }
@@ -65,6 +69,7 @@ interface HubState {
   minimized: string[];
   /** Labels of pop-out windows that can't be minimized: each is the last open window of its group. */
   locked: string[];
+  settings: SettingsData;
 }
 
 const emptyState = (): HubState => ({
@@ -77,6 +82,7 @@ const emptyState = (): HubState => ({
   links: [],
   minimized: [],
   locked: [],
+  settings: defaultSettings(),
 });
 
 const minimizedLabels = () => session.dock.modules.filter((m) => m.minimized).map((m) => `mod-${m.name}`);
@@ -127,6 +133,9 @@ class Hub {
   get locked(): string[] {
     return isHost ? lockedLabels(session.dock) : this.#mirror.locked;
   }
+  get settings(): SettingsData {
+    return isHost ? settings.data : this.#mirror.settings;
+  }
 
   /** Ask the main window to do something. In the main window it just happens. */
   run<K extends keyof Commands>(name: K, ...args: Commands[K]): Promise<unknown> {
@@ -172,6 +181,7 @@ function snapshot(): HubState {
     links: $state.snapshot(session.dock.links),
     minimized: minimizedLabels(),
     locked: lockedLabels($state.snapshot(session.dock)),
+    settings: settings.snapshot(),
   };
 }
 

@@ -257,6 +257,7 @@
       { label: "Rename", action: () => startRename(r) },
       { label: "Delete", danger: true, action: () => (dialog = { kind: "delete", row: r }) },
       { separator: true },
+      ...(!r.is_dir && isImage(r.ext) ? [{ label: "Set as background", action: () => hub.run("setSettings", { background: r.path }) }] : []),
       { label: "Change icon...", action: () => startPick("icon", r) },
       ...(customIcons[r.path.toLowerCase()] ? [{ label: "Reset icon", action: () => resetIcon(r) }] : []),
       ...(media ? [{ label: "Change thumbnail...", action: () => startPick("thumbnail", r) }] : []),

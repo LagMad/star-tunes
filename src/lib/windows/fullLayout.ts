@@ -1,6 +1,6 @@
 // Where the panels sit in Full mode: two columns, each a stack. Pure functions, no window needed.
 
-export type PanelId = "browse" | "player" | "dropper" | "downloads" | "queue";
+export type PanelId = "browse" | "player" | "dropper" | "downloads" | "queue" | "settings";
 
 export interface FullLayout {
   left: PanelId[];
@@ -18,27 +18,38 @@ export interface PanelRect {
   h: number;
 }
 
-export const PANEL_IDS: PanelId[] = ["browse", "player", "dropper", "downloads", "queue"];
+export const PANEL_IDS: PanelId[] = ["browse", "player", "dropper", "downloads", "queue", "settings"];
+
+/** Panels added after layouts were first saved. A saved layout without them gets them, closed, at the end of the right column. */
+const ADDED_LATER: PanelId[] = ["settings"];
 
 /** Panels that stretch to fill what is left of their column; the others keep their natural height. */
-export const GROWS: Record<PanelId, boolean> = { browse: true, player: false, dropper: false, downloads: false, queue: true };
+export const GROWS: Record<PanelId, boolean> = { browse: true, player: false, dropper: false, downloads: false, queue: true, settings: true };
 
 export const SIDE_W = 420;
 export const GAP = 8;
 const MIN_GROW = 140;
 const GUESS_H = 200; // until a panel has been measured
 
-export const defaultLayout = (): FullLayout => ({ left: ["browse"], right: ["player", "dropper", "downloads", "queue"], closed: [] });
+export const defaultLayout = (): FullLayout => ({ left: ["browse"], right: ["player", "dropper", "downloads", "queue", "settings"], closed: ["settings"] });
 
 /** Accepts a saved layout only if it lists every panel exactly once; otherwise the default. */
 export function normalizeLayout(value: unknown): FullLayout {
   const v = value as Partial<FullLayout> | null;
   if (!v || !Array.isArray(v.left) || !Array.isArray(v.right)) return defaultLayout();
-  const all = [...v.left, ...v.right];
+  const left = [...v.left];
+  const right = [...v.right];
+  const closed = Array.isArray(v.closed) ? PANEL_IDS.filter((id) => v.closed!.includes(id)) : [];
+  for (const id of ADDED_LATER) {
+    if (!left.includes(id) && !right.includes(id)) {
+      right.push(id);
+      closed.push(id);
+    }
+  }
+  const all = [...left, ...right];
   const ok = all.length === PANEL_IDS.length && PANEL_IDS.every((id) => all.filter((x) => x === id).length === 1);
   if (!ok) return defaultLayout();
-  const closed = Array.isArray(v.closed) ? PANEL_IDS.filter((id) => v.closed!.includes(id)) : [];
-  return { left: [...v.left], right: [...v.right], closed };
+  return { left, right, closed };
 }
 
 function without(layout: FullLayout, id: PanelId): FullLayout {
