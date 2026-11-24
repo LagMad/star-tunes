@@ -8,9 +8,9 @@
 import { getCurrentWindow, availableMonitors, LogicalSize, PhysicalPosition, PhysicalSize, type Window } from "@tauri-apps/api/window";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { chipFor, clampOnScreen, findSpot, lockedLabels } from "./dockRules";
-import { handlers } from "./hub.svelte";
+import { handlers } from "$lib/core/hub.svelte";
 import { MODULES, type ModuleName } from "./modules";
-import { session, type Rect } from "./session.svelte";
+import { session, type Rect } from "$lib/core/session.svelte";
 
 /** Height of a module's title bar in logical pixels. */
 export const TITLE_HEIGHT = 30;

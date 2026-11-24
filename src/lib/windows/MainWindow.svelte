@@ -2,14 +2,14 @@
   import { onMount } from "svelte";
   import { dock, registerDock } from "./dock.svelte";
   import FullLayout from "./FullLayout.svelte";
-  import { hub, startHost } from "./hub.svelte";
-  import { registerHostCommands } from "./hostCommands";
-  import MiniPlayer from "./MiniPlayer.svelte";
-  import Modal from "./Modal.svelte";
+  import { hub, startHost } from "$lib/core/hub.svelte";
+  import { registerHostCommands } from "$lib/core/hostCommands";
+  import MiniPlayer from "$lib/player/MiniPlayer.svelte";
+  import Modal from "$lib/ui/Modal.svelte";
   import { applyMode } from "./mode";
-  import { session } from "./session.svelte";
-  import { keyToAction, SHORTCUTS } from "./shortcuts";
-  import Sky from "./Sky.svelte";
+  import { session } from "$lib/core/session.svelte";
+  import { keyToAction, SHORTCUTS } from "$lib/player/shortcuts";
+  import Sky from "$lib/ui/Sky.svelte";
 
   let aboutOpen = $state(false);
 

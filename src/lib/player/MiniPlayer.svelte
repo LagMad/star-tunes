@@ -1,14 +1,14 @@
 <script lang="ts">
   import { convertFileSrc } from "@tauri-apps/api/core";
   import Artwork from "./Artwork.svelte";
-  import { dock } from "./dock.svelte";
-  import Icon from "./Icon.svelte";
-  import { MODULE_NAMES, MODULES } from "./modules";
+  import { dock } from "$lib/windows/dock.svelte";
+  import Icon from "$lib/ui/Icon.svelte";
+  import { MODULE_NAMES, MODULES } from "$lib/windows/modules";
   import { player } from "./playback.svelte";
   import RepeatIcon from "./RepeatIcon.svelte";
   import SeekBar from "./SeekBar.svelte";
   import Spectrum from "./Spectrum.svelte";
-  import TitleBar from "./TitleBar.svelte";
+  import TitleBar from "$lib/ui/TitleBar.svelte";
   import VolumeBar from "./VolumeBar.svelte";
 
   let { onabout, onfull }: { onabout: () => void; onfull: () => void } = $props();

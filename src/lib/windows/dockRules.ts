@@ -1,7 +1,7 @@
 // The rules for where pop-out windows go and which ones may be minimized.
 // Pure functions with no window calls, so they can be tested on their own. All sizes are physical pixels.
 
-import type { SavedDock } from "./session.svelte";
+import type { SavedDock } from "$lib/core/session.svelte";
 
 export interface Box {
   x: number;

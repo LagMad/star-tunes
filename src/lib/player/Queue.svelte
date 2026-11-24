@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { hub } from "./hub.svelte";
+  import { hub } from "$lib/core/hub.svelte";
 
   const total = $derived(hub.queue.length);
 

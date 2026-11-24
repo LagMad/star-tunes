@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Icon from "./Icon.svelte";
+  import Icon from "$lib/ui/Icon.svelte";
   import { player } from "./playback.svelte";
   import Vinyl from "./Vinyl.svelte";
 

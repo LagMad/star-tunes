@@ -1,15 +1,15 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import DownloadList from "./DownloadList.svelte";
-  import Dropper from "./Dropper.svelte";
-  import Explorer from "./Explorer.svelte";
+  import DownloadList from "$lib/library/DownloadList.svelte";
+  import Dropper from "$lib/library/Dropper.svelte";
+  import Explorer from "$lib/browse/Explorer.svelte";
   import { computeRects, dropTarget, GROWS, moveTo, PANEL_IDS, toggleClosed, type Column, type PanelId } from "./fullLayout";
-  import { hub } from "./hub.svelte";
-  import Panel from "./Panel.svelte";
-  import Player from "./Player.svelte";
-  import Queue from "./Queue.svelte";
-  import { session } from "./session.svelte";
-  import TitleBar from "./TitleBar.svelte";
+  import { hub } from "$lib/core/hub.svelte";
+  import Panel from "$lib/ui/Panel.svelte";
+  import Player from "$lib/player/Player.svelte";
+  import Queue from "$lib/player/Queue.svelte";
+  import { session } from "$lib/core/session.svelte";
+  import TitleBar from "$lib/ui/TitleBar.svelte";
 
   // While the mini player is showing, this stays alive but off-screen: the player's audio and the
   // YouTube video live inside it, and moving them would interrupt playback.

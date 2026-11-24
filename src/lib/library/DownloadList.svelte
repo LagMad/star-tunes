@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Job } from "./downloads.svelte";
-  import { hub } from "./hub.svelte";
+  import { hub } from "$lib/core/hub.svelte";
 
   const hasFailed = $derived(hub.jobs.some((j) => j.stage === "failed"));
   const hasFinished = $derived(hub.jobs.some((j) => j.stage === "done" || j.stage === "failed"));

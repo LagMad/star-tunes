@@ -1,11 +1,11 @@
 ﻿<script lang="ts">
   import { convertFileSrc, invoke } from "@tauri-apps/api/core";
   import { onMount, tick, untrack } from "svelte";
-  import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
-  import { hub } from "./hub.svelte";
-  import Icon from "./Icon.svelte";
-  import { isAudio, isMedia, isVideo, titleFromFile, type Track } from "./media";
-  import Modal from "./Modal.svelte";
+  import ContextMenu, { type MenuItem } from "$lib/ui/ContextMenu.svelte";
+  import { hub } from "$lib/core/hub.svelte";
+  import Icon from "$lib/ui/Icon.svelte";
+  import { isAudio, isMedia, isVideo, titleFromFile, type Track } from "$lib/player/media";
+  import Modal from "$lib/ui/Modal.svelte";
 
   type Entry = { name: string; path: string; is_dir: boolean; size: number; ext: string; modified: number };
   type Row = Entry & { thumb?: string };

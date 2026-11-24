@@ -1,8 +1,8 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import type { JobKind } from "./downloads.svelte";
-  import { hub } from "./hub.svelte";
-  import Modal from "./Modal.svelte";
+  import { hub } from "$lib/core/hub.svelte";
+  import Modal from "$lib/ui/Modal.svelte";
   import { parseLink, playlistUrl } from "./providers";
 
   type Playlist = { title: string; entries: { id: string; title: string }[] };

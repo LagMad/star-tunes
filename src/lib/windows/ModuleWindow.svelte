@@ -1,14 +1,14 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import DownloadList from "./DownloadList.svelte";
-  import Dropper from "./Dropper.svelte";
-  import Explorer from "./Explorer.svelte";
-  import { hub, label } from "./hub.svelte";
-  import Icon from "./Icon.svelte";
+  import DownloadList from "$lib/library/DownloadList.svelte";
+  import Dropper from "$lib/library/Dropper.svelte";
+  import Explorer from "$lib/browse/Explorer.svelte";
+  import { hub, label } from "$lib/core/hub.svelte";
+  import Icon from "$lib/ui/Icon.svelte";
   import { MODULES, type ModuleName } from "./modules";
-  import Queue from "./Queue.svelte";
-  import { keyToAction } from "./shortcuts";
-  import Sky from "./Sky.svelte";
+  import Queue from "$lib/player/Queue.svelte";
+  import { keyToAction } from "$lib/player/shortcuts";
+  import Sky from "$lib/ui/Sky.svelte";
 
   let { name }: { name: ModuleName } = $props();
 

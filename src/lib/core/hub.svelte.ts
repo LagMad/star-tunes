@@ -7,12 +7,12 @@
 
 import { emit, emitTo, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { lockedLabels } from "./dockRules";
-import { downloads, type Job, type JobKind } from "./downloads.svelte";
-import type { Track } from "./media";
-import { player } from "./playback.svelte";
+import { lockedLabels } from "$lib/windows/dockRules";
+import { downloads, type Job, type JobKind } from "$lib/library/downloads.svelte";
+import type { Track } from "$lib/player/media";
+import { player } from "$lib/player/playback.svelte";
 import { session } from "./session.svelte";
-import type { Action } from "./shortcuts";
+import type { Action } from "$lib/player/shortcuts";
 
 function windowLabel(): string {
   try {

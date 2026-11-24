@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import { defaultLayout, normalizeLayout, type FullLayout } from "./fullLayout";
-import { player, type SavedPlayer } from "./playback.svelte";
+import { defaultLayout, normalizeLayout, type FullLayout } from "$lib/windows/fullLayout";
+import { player, type SavedPlayer } from "$lib/player/playback.svelte";
 
 export type Mode = "full" | "mini";
 

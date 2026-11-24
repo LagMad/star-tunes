@@ -2,7 +2,7 @@
 
 import { getCurrentWindow, LogicalSize, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
 import { dock } from "./dock.svelte";
-import { session, type Mode, type Rect } from "./session.svelte";
+import { session, type Mode, type Rect } from "$lib/core/session.svelte";
 
 /** Size of the mini player in logical pixels. */
 const MINI = { w: 300, h: 555 };

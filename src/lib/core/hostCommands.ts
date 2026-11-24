@@ -1,10 +1,10 @@
 // What the main window does when a panel asks for something (see `Commands` in hub.svelte.ts).
 
-import { downloads } from "./downloads.svelte";
+import { downloads } from "$lib/library/downloads.svelte";
 import { handlers } from "./hub.svelte";
-import { player } from "./playback.svelte";
+import { player } from "$lib/player/playback.svelte";
 import { session } from "./session.svelte";
-import type { Action } from "./shortcuts";
+import type { Action } from "$lib/player/shortcuts";
 
 /** Carry out a keyboard shortcut. */
 function doAction(action: Action) {
