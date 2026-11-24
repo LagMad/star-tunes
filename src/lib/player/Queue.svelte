@@ -115,6 +115,6 @@
       >
     </div>
   {:else}
-    <p class="m-0 p-3 text-dim">Open a song in Browse or drop a link in Link Dropper.</p>
+    <p class="m-0 p-3 text-dim">Open a song in Browse or drop a link in Links &amp; Downloads.</p>
   {/each}
 </div>

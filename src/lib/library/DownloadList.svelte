@@ -40,8 +40,6 @@
         </div>
       {/if}
     </div>
-  {:else}
-    <p class="m-0 p-3 text-dim">Nothing downloading. Use SAVE in Link Dropper.</p>
   {/each}
 </div>
 

@@ -78,7 +78,7 @@
     const { playlist, kind } = confirm;
     confirm = null;
     await hub.run("queueDownloads", playlist.entries.map((e) => ({ videoId: e.id, title: e.title })), kind, playlist.title);
-    succeed(`Saving ${playlist.entries.length} songs into Library\\${playlist.title}. See Downloads.`);
+    succeed(`Saving ${playlist.entries.length} songs into Library\\${playlist.title}. Progress shows below.`);
   }
 
   function ondrop(e: DragEvent) {
@@ -135,7 +135,7 @@
   {@const { playlist, kind } = confirm}
   <Modal title="Save playlist" onclose={() => (confirm = null)}>
     <p class="m-0 mb-1.5">Save {playlist.entries.length} songs from "{playlist.title}" as {kind === "audio" ? "MP3" : "MP4"}?</p>
-    <p class="m-0 mb-1.5 text-sm text-dim">They go into Library\{playlist.title}, two at a time. You can cancel the ones still waiting in Downloads.</p>
+    <p class="m-0 mb-1.5 text-sm text-dim">They go into Library\{playlist.title}, two at a time. You can cancel the ones still waiting in the list below.</p>
     {#snippet buttons()}
       <button class="btn" onclick={() => (confirm = null)}>CANCEL</button>
       <button class="btn" onclick={saveAll}>SAVE ALL</button>

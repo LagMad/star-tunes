@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import DownloadList from "$lib/library/DownloadList.svelte";
-  import Dropper from "$lib/library/Dropper.svelte";
+  import LinkPanel from "$lib/library/LinkPanel.svelte";
   import Explorer from "$lib/browse/Explorer.svelte";
   import { computeRects, dropTarget, GROWS, moveTo, PANEL_IDS, toggleClosed, type Column, type PanelId } from "./fullLayout";
   import { hub } from "$lib/core/hub.svelte";
@@ -20,7 +19,7 @@
   const slide = "transition-[left,top,width,height] duration-160 ease-[ease]";
 
   const PAD = 8; // matches the padding of <main>
-  const TITLES: Record<PanelId, string> = { browse: "BROWSE", player: "NOW PLAYING", dropper: "LINK DROPPER", downloads: "DOWNLOADS", queue: "QUEUE", settings: "SETTINGS" };
+  const TITLES: Record<PanelId, string> = { browse: "BROWSE", player: "NOW PLAYING", dropper: "LINKS & DOWNLOADS", queue: "QUEUE", settings: "SETTINGS" };
 
   // Panels never change place in the page itself (moving the video player's element would stop its
   // playback). Each one is positioned from the layout instead, so rearranging is only a change of numbers.
@@ -29,7 +28,7 @@
   const box = $derived({ w: Math.max(0, areaW - 2 * PAD), h: Math.max(0, areaH - 2 * PAD) });
   let heights = $state<Partial<Record<PanelId, number>>>({});
   // Closed panels stay in the page (the player keeps playing) but are invisible and take no room.
-  const present = $derived(new Set<PanelId>(PANEL_IDS.filter((id) => id !== "downloads" || hub.jobs.length > 0)));
+  const present = new Set<PanelId>(PANEL_IDS);
   const shown = $derived(new Set<PanelId>([...present].filter((id) => !session.fullLayout.closed.includes(id))));
   let menuOpen = $state(false);
 
@@ -120,7 +119,6 @@
               <span>{isOpen(id) ? "[X]" : "[ ]"}</span>
             </button>
           {/each}
-          <div class="mt-1 px-1 text-sm leading-[1.4] text-dim">Downloads shows up when something is downloading.</div>
         </div>
       {/if}
     </span>
@@ -152,8 +150,7 @@
           <Panel title={TITLES[id]} onheader={(e) => begin(id, e)} onclose={() => toggle(id)}>
             {#if id === "browse"}<Explorer />
             {:else if id === "player"}<Player />
-            {:else if id === "dropper"}<Dropper />
-            {:else if id === "downloads"}<DownloadList />
+            {:else if id === "dropper"}<LinkPanel />
             {:else if id === "queue"}<Queue />
             {:else}<Settings />{/if}
           </Panel>
