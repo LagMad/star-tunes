@@ -7,6 +7,10 @@
   import MiniPlayer from "$lib/player/MiniPlayer.svelte";
   import Modal from "$lib/ui/Modal.svelte";
   import { invoke } from "@tauri-apps/api/core";
+  import { isMobile } from "$lib/core/platform";
+  import MobileSheet from "./MobileSheet.svelte";
+  import { startPhoneBridge } from "$lib/player/phoneBridge.svelte";
+  import type { ModuleName } from "./modules";
   import { applyMode } from "./mode";
   import { session } from "$lib/core/session.svelte";
   import { settings } from "$lib/core/settings.svelte";
@@ -16,17 +20,28 @@
 
   let aboutOpen = $state(false);
 
+  // Phone only: the module shown full-screen over the player. It takes a history entry, so the
+  // phone's Back button closes it instead of leaving the app.
+  let sheet = $state<ModuleName | null>(null);
+  function openSheet(name: ModuleName) {
+    history.pushState({ sheet: name }, "");
+    sheet = name;
+  }
+  const closeSheet = () => history.back();
+
   onMount(() => {
     let stopHost: (() => void) | undefined;
+    const stopPhone = startPhoneBridge();
     void (async () => {
       registerHostCommands();
-      registerDock();
+      if (!isMobile) registerDock();
       try {
         stopHost = await startHost();
       } catch (e) {
         console.error("Pop-out windows won't be able to reach the player", e);
       }
       await session.load();
+      if (isMobile) return; // no window modes or pop-outs to set up
       // "Start in" overrides the mode the app was closed in.
       if (settings.data.startMode !== "last") session.mode = settings.data.startMode;
       try {
@@ -42,7 +57,10 @@
         dock.activate(); // only now may window changes overwrite the saved layout
       }
     })();
-    return () => stopHost?.();
+    return () => {
+      stopHost?.();
+      stopPhone();
+    };
   });
 
   // Remember everything shortly after it changes.
@@ -80,11 +98,15 @@
   }
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} onpopstate={() => (sheet = null)} />
 
 <Sky />
-<FullLayout hidden={session.mode === "mini"} onabout={() => (aboutOpen = true)} onmini={toMini} />
-{#if session.mode === "mini"}
+<!-- Hidden on a phone too: the player's audio and video live inside it. -->
+<FullLayout hidden={session.mode === "mini" || isMobile} onabout={() => (aboutOpen = true)} onmini={toMini} />
+{#if isMobile}
+  <MiniPlayer onabout={() => (aboutOpen = true)} onmodule={openSheet} />
+  {#if sheet}<MobileSheet name={sheet} onclose={closeSheet} />{/if}
+{:else if session.mode === "mini"}
   <MiniPlayer onabout={() => (aboutOpen = true)} onfull={toFull} />
 {/if}
 

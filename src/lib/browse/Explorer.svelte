@@ -3,6 +3,7 @@
   import { onMount, tick, untrack } from "svelte";
   import ContextMenu, { type MenuItem } from "$lib/ui/ContextMenu.svelte";
   import { hub } from "$lib/core/hub.svelte";
+  import { isMobile } from "$lib/core/platform";
   import Icon from "$lib/ui/Icon.svelte";
   import { isAudio, isMedia, isVideo, titleFromFile, type Track } from "$lib/player/media";
   import Modal from "$lib/ui/Modal.svelte";
@@ -46,7 +47,11 @@
   // hidden from the list (they show up as previews instead) so the library stays tidy.
   // While picking an image they must stay visible, since they're exactly what you may want.
   const rows = $derived.by<Row[]>(() => {
-    if (path === "") return drives.map((d) => ({ name: d, path: d, is_dir: true, size: 0, ext: "drive", modified: 0 }));
+    if (path === "") {
+      // The top level: drives on Windows, the phone's shared folders (and the Library) on a phone.
+      const roots = isMobile ? places : drives.map((d) => ({ name: d, path: d }));
+      return roots.map((r) => ({ name: r.name, path: r.path, is_dir: true, size: 0, ext: "drive", modified: 0 }));
+    }
     if (pick) return entries.filter((e) => e.is_dir || isImage(e.ext));
     const files = entries.filter((e) => !e.is_dir);
     const mediaNames = new Set(files.filter((e) => isMedia(e.ext)).map((e) => baseName(e.name)));
@@ -68,17 +73,32 @@
     });
   });
 
+  // On a phone the top level is the list of places, and only the current folder's name is shown.
+  const atRoot = $derived(isMobile && places.some((p) => p.path === path));
+  const folderName = $derived(
+    path === "" ? "STORAGE" : atRoot ? (places.find((p) => p.path === path)?.name ?? "").toUpperCase() : (path.split("/").filter(Boolean).at(-1) ?? ""),
+  );
+
+  // Phone only: whether Android lets the app see the music, videos and pictures.
+  let storage = $state<"unknown" | "granted" | "denied">("unknown");
+
+  async function allowStorage() {
+    storage = (await invoke<boolean>("request_storage").catch(() => false)) ? "granted" : "denied";
+    if (storage === "granted" && path) await go(path);
+  }
+
   onMount(async () => {
     [drives, places, customIcons] = await Promise.all([
       invoke<string[]>("list_drives"),
       invoke<Place[]>("list_places"),
       invoke<Record<string, string>>("get_custom_icons"),
     ]);
+    if (isMobile) storage = (await invoke<boolean>("storage_status").catch(() => false)) ? "granted" : "denied";
     const home = places.find((p) => p.name === "Library") ?? places.find((p) => p.name === "Music");
-    // Pick up where you left off, falling back to the Library if that folder is gone.
+    // Pick up where you left off, falling back to the Library if that folder is gone. (A phone starts at its list of places.)
     await hub.ready;
     if (hub.folder) await go(hub.folder);
-    if (path === "") await go(home?.path ?? "");
+    if (path === "" && !isMobile) await go(home?.path ?? "");
   });
 
   // Reload the current folder when a download finishes, so the new file shows up.
@@ -112,6 +132,7 @@
 
   function up() {
     if (path === "") return;
+    if (isMobile) return go(atRoot ? "" : path.slice(0, path.lastIndexOf("/")));
     const trimmed = path.replace(/\\$/, ""); // "C:\" -> "C:"
     const cut = trimmed.lastIndexOf("\\");
     // A drive root has no parent folder, so go back to the drive list.
@@ -331,24 +352,30 @@
   {/if}
 
   <div class="flex gap-1">
-    <button class={["btn", tool]} onclick={up} disabled={path === ""} aria-label="Up one folder">&lt;</button>
-    <button class={["btn", tool]} onclick={() => go(path)} disabled={path === ""} aria-label="Refresh">R</button>
+    <button class={["btn", tool, isMobile && "px-3 py-1.5"]} onclick={up} disabled={path === ""} aria-label="Up one folder">&lt;</button>
+    <button class={["btn", tool, isMobile && "px-3 py-1.5"]} onclick={() => go(path)} disabled={path === ""} aria-label="Refresh">R</button>
     <div class="sunken flex flex-1 items-center overflow-hidden px-1 py-0.5 whitespace-nowrap">
-      <button class={crumb} onclick={() => go("")}>This PC</button>
-      {#each crumbs as c}
-        <span class="text-dim">\</span>
-        <button class={crumb} onclick={() => go(c.path)}>{c.label}</button>
-      {/each}
+      {#if isMobile}
+        <span class="min-w-0 flex-1 truncate px-0.5">{folderName}</span>
+      {:else}
+        <button class={crumb} onclick={() => go("")}>This PC</button>
+        {#each crumbs as c}
+          <span class="text-dim">\</span>
+          <button class={crumb} onclick={() => go(c.path)}>{c.label}</button>
+        {/each}
+      {/if}
     </div>
   </div>
 
   <div class="flex min-h-0 flex-1 gap-1">
-    <nav class="sunken flex w-[130px] flex-col gap-0.5 overflow-auto p-1">
-      <button class={place} onclick={() => go("")}><Icon name="this_computer" size={16} /> This PC</button>
-      {#each places as p}
-        <button class={place} onclick={() => go(p.path)}><Icon name="folder_closed" size={16} /> {p.name}</button>
-      {/each}
-    </nav>
+    {#if !isMobile}
+      <nav class="sunken flex w-[130px] flex-col gap-0.5 overflow-auto p-1">
+        <button class={place} onclick={() => go("")}><Icon name="this_computer" size={16} /> This PC</button>
+        {#each places as p}
+          <button class={place} onclick={() => go(p.path)}><Icon name="folder_closed" size={16} /> {p.name}</button>
+        {/each}
+      </nav>
+    {/if}
 
     <div
       class="sunken flex-1 overflow-y-auto outline-none focus-visible:[border-color:var(--edge-dark)_var(--cyan)_var(--cyan)_var(--edge-dark)]"
@@ -359,6 +386,13 @@
       role="listbox"
       aria-label="Files"
     >
+      {#if isMobile && storage === "denied"}
+        <div class="m-1.5 flex flex-col gap-1.5 bg-panel p-2">
+          <span class="text-sm leading-[1.4]">Star Tunes needs permission to see the music, videos and pictures on your phone.</span>
+          <button class="btn py-2" onclick={allowStorage}>ALLOW ACCESS</button>
+          <span class="text-sm leading-[1.4] text-dim">If nothing happens, turn it on in Android Settings, Apps, Star Tunes, Permissions.</span>
+        </div>
+      {/if}
       {#if error}
         <p class="m-0 mb-1.5 p-3 text-magenta">Can't open this folder.<br />{error}</p>
       {:else if loading}
@@ -371,12 +405,13 @@
         <!-- "row" and "sel" are hooks for the scroll-into-view code above, besides the styles. -->
         <div
           class={[
-            "row flex cursor-default items-center gap-2 px-1.5 py-0.5",
+            "row flex cursor-default items-center gap-2 px-1.5",
+            isMobile ? "py-2.5" : "py-0.5",
             i === selected ? "sel bg-cyan text-space" : !r.is_dir && !isMedia(r.ext) && !(pick && isImage(r.ext)) && "text-dim",
           ]}
           role="option"
           aria-selected={i === selected}
-          onclick={() => (selected = i)}
+          onclick={() => (isMobile ? ((selected = i), open(r)) : (selected = i))}
           ondblclick={() => open(r)}
           oncontextmenu={(e) => showMenu(e, r, i)}
           onkeydown={null}
@@ -406,7 +441,7 @@
       {/each}
     </div>
 
-    <aside class="sunken flex w-[190px] flex-none flex-col gap-1.5 overflow-y-auto p-1.5" aria-label="Preview">
+    <aside class={["sunken w-[190px] flex-none flex-col gap-1.5 overflow-y-auto p-1.5", isMobile ? "hidden" : "flex"]} aria-label="Preview">
       {#if previewPath}
         {#key `${previewPath}${thumbVersion}`}
           <img class="block aspect-video w-full object-cover [image-rendering:auto]" src="{convertFileSrc(previewPath)}?v={thumbVersion}" alt="Preview of {sel?.name}" draggable="false" />
@@ -421,7 +456,7 @@
     </aside>
   </div>
 
-  <div class="sunken px-1.5 py-0.5 text-sm text-dim">{rows.length} item{rows.length === 1 ? "" : "s"} &middot; double-click a song to play &middot; right-click for more</div>
+  <div class="sunken px-1.5 py-0.5 text-sm text-dim">{rows.length} item{rows.length === 1 ? "" : "s"} &middot; {#if isMobile}tap a song to play &middot; hold for more{:else}double-click a song to play &middot; right-click for more{/if}</div>
 </div>
 
 {#if menu}

@@ -2,8 +2,13 @@ mod download;
 mod files;
 mod icons;
 mod names;
+mod native;
 mod paths;
 mod session;
+#[cfg(desktop)]
+mod shell;
+#[cfg(mobile)]
+#[path = "shell_mobile.rs"]
 mod shell;
 mod tools;
 #[cfg(test)]
@@ -11,8 +16,18 @@ mod test_util;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
+    let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None));
+
+    builder
+        .plugin(native::init())
+        .setup(|app| {
+            #[cfg(not(windows))]
+            paths::init(app.handle());
+            let _ = app;
+            Ok(())
+        })
         .manage(shell::RunInBackground::default())
         .on_window_event(shell::on_window_event)
         .invoke_handler(tauri::generate_handler![
@@ -32,6 +47,12 @@ pub fn run() {
             icons::get_custom_icons,
             icons::set_custom_icon,
             icons::clear_custom_icon,
+            native::storage_status,
+            native::request_storage,
+            native::list_songs,
+            native::request_notifications,
+            native::set_playback_handler,
+            native::playback_state,
             shell::close_app,
             shell::set_run_in_background,
             shell::set_open_on_startup

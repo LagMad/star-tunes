@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import DownloadList from "$lib/library/DownloadList.svelte";
-  import Dropper from "$lib/library/Dropper.svelte";
+  import LinkPanel from "$lib/library/LinkPanel.svelte";
+  import Songs from "$lib/library/Songs.svelte";
   import Explorer from "$lib/browse/Explorer.svelte";
   import { hub, label } from "$lib/core/hub.svelte";
   import Icon from "$lib/ui/Icon.svelte";
@@ -83,10 +83,10 @@
   <div class="bevel m-0.5 flex min-h-0 flex-1 flex-col bg-transparent p-1.5">
     {#if name === "browse"}
       <Explorer />
+    {:else if name === "songs"}
+      <Songs />
     {:else if name === "dropper"}
-      <Dropper />
-    {:else if name === "downloads"}
-      <DownloadList />
+      <LinkPanel />
     {:else if name === "queue"}
       <Queue />
     {:else}

@@ -3,14 +3,15 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import type { Snippet } from "svelte";
   import Icon from "./Icon.svelte";
+  import { isMobile } from "$lib/core/platform";
 
   let {
     onabout,
     onmode,
-    modeLabel,
+    modeLabel = "",
     compact = false,
     children,
-  }: { onabout: () => void; onmode: () => void; modeLabel: string; compact?: boolean; children?: Snippet } = $props();
+  }: { onabout: () => void; onmode?: () => void; modeLabel?: string; compact?: boolean; children?: Snippet } = $props();
 
   const btn = $derived(compact ? "px-[5px] py-0 text-sm leading-[14px]" : "px-2 py-px leading-4");
 </script>
@@ -26,10 +27,13 @@
   <span class="pointer-events-none flex-1"></span>
   {@render children?.()}
   <button class={["btn", btn]} aria-label="About and shortcuts" onclick={onabout}>?</button>
-  <button class={["btn", btn]} aria-label="Switch to {modeLabel.toLowerCase()} mode" onclick={onmode}>{modeLabel}</button>
-  <button class={["btn", btn]} aria-label="Minimize" onclick={() => getCurrentWindow().minimize()}>_</button>
-  {#if !compact}
-    <button class={["btn", btn]} aria-label="Maximize" onclick={() => getCurrentWindow().toggleMaximize()}>[ ]</button>
+  <!-- A phone has one full-screen window: no mode switch, minimize, maximize or close. -->
+  {#if !isMobile}
+    <button class={["btn", btn]} aria-label="Switch to {modeLabel.toLowerCase()} mode" onclick={onmode}>{modeLabel}</button>
+    <button class={["btn", btn]} aria-label="Minimize" onclick={() => getCurrentWindow().minimize()}>_</button>
+    {#if !compact}
+      <button class={["btn", btn]} aria-label="Maximize" onclick={() => getCurrentWindow().toggleMaximize()}>[ ]</button>
+    {/if}
+    <button class={["btn hover:text-magenta", btn]} aria-label="Close" onclick={() => invoke("close_app")}>X</button>
   {/if}
-  <button class={["btn hover:text-magenta", btn]} aria-label="Close" onclick={() => invoke("close_app")}>X</button>
 </header>

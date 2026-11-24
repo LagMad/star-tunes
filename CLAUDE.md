@@ -32,6 +32,8 @@ See `docs/ARCHITECTURE.md` for the folder map and how the pieces work (the hub, 
 
 ## Rules and gotchas
 
+- Runes (`$state`, `$effect`, `$derived`) only work in `.svelte` and `.svelte.ts` files. In a plain `.ts` file they fail at run time ("$effect is not defined") and `npm run check` does not notice; a crash like that at startup stops the whole app from registering its commands.
+- When a script builds and then installs the Android APK, check the build really succeeded first: Gradle errors don't stop the next command, and the old APK gets installed.
 - Case-insensitive file system: don't create files whose names differ only by case (`Player.svelte` vs `player.svelte.ts` clashed; store files use `*.svelte.ts` with a different base name).
 - Pop-out windows must be routed by window label, not `?m=` alone (a second `MainWindow` would take over the singletons).
 - Frameless windows (`decorations:false`) with custom `TitleBar`; `dragDropEnabled:false` so HTML5 drag and drop works.

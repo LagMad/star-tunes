@@ -1,16 +1,22 @@
 //! Downloading songs and videos with yt-dlp, and reading playlists.
 
 use serde::{Deserialize, Serialize};
+#[cfg(windows)]
 use std::io::{BufRead, BufReader, Read};
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
+#[cfg(windows)]
 use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::ipc::Channel;
+use tauri::AppHandle;
 
 use crate::names::{free_stem, sanitize_name};
 use crate::paths::library_path;
-use crate::tools::{last_error, tool, tool_dir, CREATE_NO_WINDOW};
+#[cfg(target_os = "android")]
+use crate::native::run_ytdlp;
+#[cfg(windows)]
+use crate::tools::{last_error, tool, tool_dir, NoWindow};
 
 #[derive(Deserialize, Clone, Copy)]
 #[serde(rename_all = "lowercase")]
@@ -40,8 +46,9 @@ impl Staging {
         let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
         let dir = parent.join(format!(".downloading-{nanos}"));
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        // Hidden, so Browse never shows it while the download runs.
-        let _ = Command::new("attrib").arg("+h").arg(&dir).creation_flags(CREATE_NO_WINDOW).status();
+        // Hidden, so Browse never shows it while the download runs. (Elsewhere the leading dot hides it.)
+        #[cfg(windows)]
+        let _ = Command::new("attrib").arg("+h").arg(&dir).no_window().status();
         Ok(Staging(dir))
     }
 }
@@ -82,24 +89,62 @@ fn publish(media: &Path, dir: &Path) -> Result<PathBuf, String> {
     Ok(target)
 }
 
-fn run_download(url: &str, kind: Kind, folder: Option<&str>, on_event: &Channel<DownloadEvent>) -> Result<(), String> {
+/// Run yt-dlp with `args`, calling `on_line` for each line it prints as it prints it. Returns everything
+/// it printed. Windows runs the bundled program; the phone asks the yt-dlp library (see native.rs).
+#[cfg(windows)]
+fn run_ytdlp(_app: &AppHandle, args: Vec<String>, on_line: impl Fn(&str) + Send + Sync + 'static) -> Result<String, String> {
     let ytdlp = tool("yt-dlp")?;
     tool("ffmpeg")?;
-    let ffmpeg_dir = tool_dir()?;
-    let mut library = library_path()?;
-    // Playlists are saved into their own folder inside the library.
-    if let Some(folder) = folder {
-        library = library.join(sanitize_name(folder));
-        std::fs::create_dir_all(&library).map_err(|e| e.to_string())?;
-    }
-    // Download into a scratch folder first: the file only gets its final, clean name when it is moved into place.
-    let staging = Staging::create(&library)?;
-
     let mut cmd = Command::new(ytdlp);
-    cmd.args([
+    cmd
         // YouTube extraction needs a JavaScript runtime; yt-dlp doesn't pick Node by default.
-        "--js-runtimes",
-        "node",
+        .args(["--js-runtimes", "node", "--ffmpeg-location"])
+        .arg(tool_dir()?)
+        .args(&args)
+        .env("PYTHONUTF8", "1")
+        .env("PYTHONIOENCODING", "utf-8")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .no_window();
+
+    let mut child = cmd.spawn().map_err(|e| format!("Couldn't start yt-dlp: {e}"))?;
+
+    // Drain stderr on its own thread so a full pipe can never stall yt-dlp.
+    let stderr = child.stderr.take();
+    let stderr_thread = std::thread::spawn(move || {
+        let mut text = String::new();
+        if let Some(mut s) = stderr {
+            let mut bytes = Vec::new();
+            let _ = s.read_to_end(&mut bytes);
+            text = String::from_utf8_lossy(&bytes).into_owned();
+        }
+        text
+    });
+
+    let mut printed = String::new();
+    if let Some(stdout) = child.stdout.take() {
+        let mut reader = BufReader::new(stdout);
+        let mut buf = Vec::new();
+        while reader.read_until(b'\n', &mut buf).map_or(false, |n| n > 0) {
+            let text = String::from_utf8_lossy(&buf).into_owned();
+            buf.clear();
+            on_line(text.trim());
+            printed.push_str(&text);
+        }
+    }
+
+    let status = child.wait().map_err(|e| e.to_string())?;
+    let stderr_text = stderr_thread.join().unwrap_or_default();
+    if !status.success() {
+        return Err(last_error(&stderr_text));
+    }
+    Ok(printed)
+}
+
+/// The yt-dlp options for one download, the same on every platform.
+fn download_args(kind: Kind, staging: &Path, url: &str) -> Vec<String> {
+    let mut args: Vec<String> = [
         "--no-playlist",
         "--no-colors",
         "--newline",
@@ -121,80 +166,73 @@ fn run_download(url: &str, kind: Kind, folder: Option<&str>, on_event: &Channel<
         "-o",
         "%(title).150B.%(ext)s",
         "-P",
-    ])
-    .arg(&staging.0)
-    .arg("--ffmpeg-location")
-    .arg(&ffmpeg_dir);
-    match kind {
-        Kind::Audio => cmd.args([
-            "-x",
-            "--audio-format",
-            "mp3",
-            "--audio-quality",
-            "0",
-        ]),
-        Kind::Video => cmd.args([
+    ]
+    .map(String::from)
+    .to_vec();
+    args.push(staging.to_string_lossy().into_owned());
+    let kind_args: &[&str] = match kind {
+        Kind::Audio => &["-x", "--audio-format", "mp3", "--audio-quality", "0"],
+        Kind::Video => &[
             "-f",
             // Prefer H.264 + AAC: it plays everywhere, unlike AV1 which needs a Windows codec add-on.
             "bv*[vcodec^=avc1]+ba[ext=m4a]/b[ext=mp4][vcodec^=avc1]/bv*+ba/b",
             "--merge-output-format",
             "mp4",
-        ]),
+        ],
     };
+    args.extend(kind_args.iter().map(|a| a.to_string()));
     // "--" ends option parsing, so the URL can never be read as a yt-dlp flag.
-    cmd.arg("--")
-        .arg(url)
-        .env("PYTHONUTF8", "1")
-        .env("PYTHONIOENCODING", "utf-8")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .creation_flags(CREATE_NO_WINDOW);
+    args.push("--".to_string());
+    args.push(url.to_string());
+    args
+}
 
-    let mut child = cmd.spawn().map_err(|e| format!("Couldn't start yt-dlp: {e}"))?;
+/// What yt-dlp's output lines have told us so far.
+#[derive(Default)]
+struct Reported {
+    done_path: Option<String>,
+    processing_sent: bool,
+}
 
-    // Drain stderr on its own thread so a full pipe can never stall yt-dlp.
-    let stderr = child.stderr.take();
-    let stderr_thread = std::thread::spawn(move || {
-        let mut text = String::new();
-        if let Some(mut s) = stderr {
-            let mut bytes = Vec::new();
-            let _ = s.read_to_end(&mut bytes);
-            text = String::from_utf8_lossy(&bytes).into_owned();
-        }
-        text
-    });
+fn run_download(app: &AppHandle, url: &str, kind: Kind, folder: Option<&str>, on_event: &Channel<DownloadEvent>) -> Result<(), String> {
+    let mut library = library_path()?;
+    // Playlists are saved into their own folder inside the library.
+    if let Some(folder) = folder {
+        library = library.join(sanitize_name(folder));
+        std::fs::create_dir_all(&library).map_err(|e| e.to_string())?;
+    }
+    // Download into a scratch folder first: the file only gets its final, clean name when it is moved into place.
+    let staging = Staging::create(&library)?;
 
-    let mut done_path: Option<String> = None;
-    let mut processing_sent = false;
-    if let Some(stdout) = child.stdout.take() {
-        let mut reader = BufReader::new(stdout);
-        let mut buf = Vec::new();
-        while reader.read_until(b'\n', &mut buf).map_or(false, |n| n > 0) {
-            let line = String::from_utf8_lossy(&buf).trim().to_string();
-            buf.clear();
+    let reported = Arc::new(Mutex::new(Reported::default()));
+    let on_line = {
+        let reported = Arc::clone(&reported);
+        let on_event = on_event.clone();
+        move |line: &str| {
             if let Some(title) = line.strip_prefix("TITLE|") {
                 let _ = on_event.send(DownloadEvent::Title { title: title.to_string() });
             } else if let Some(p) = line.strip_prefix("PROG|") {
                 if let Ok(percent) = p.trim().trim_end_matches('%').trim().parse::<f32>() {
                     let _ = on_event.send(DownloadEvent::Progress { percent });
-                    if percent >= 100.0 && !processing_sent {
-                        processing_sent = true;
+                    let mut state = reported.lock().unwrap();
+                    if percent >= 100.0 && !state.processing_sent {
+                        state.processing_sent = true;
                         let _ = on_event.send(DownloadEvent::Processing);
                     }
                 }
             } else if let Some(path) = line.strip_prefix("DONE|") {
-                done_path = Some(path.to_string());
+                reported.lock().unwrap().done_path = Some(path.to_string());
             }
         }
-    }
+    };
+    run_ytdlp(app, download_args(kind, &staging.0, url), on_line)?;
 
-    let status = child.wait().map_err(|e| e.to_string())?;
-    let stderr_text = stderr_thread.join().unwrap_or_default();
-    if !status.success() {
-        return Err(last_error(&stderr_text));
-    }
-    let downloaded = done_path.ok_or("The download finished, but yt-dlp didn't report the saved file.")?;
+    let downloaded = reported
+        .lock()
+        .unwrap()
+        .done_path
+        .take()
+        .ok_or("The download finished, but yt-dlp didn't report the saved file.")?;
     let path = publish(Path::new(&downloaded), &library)?.to_string_lossy().into_owned();
     let thumb = Path::new(&path).with_extension("jpg");
     let thumbnail = thumb.exists().then(|| thumb.to_string_lossy().into_owned());
@@ -204,11 +242,11 @@ fn run_download(url: &str, kind: Kind, folder: Option<&str>, on_event: &Channel<
 
 /// Download a video's audio (mp3) or video (mp4) into the library, streaming progress to the UI.
 #[tauri::command]
-pub async fn download(url: String, kind: Kind, folder: Option<String>, on_event: Channel<DownloadEvent>) -> Result<(), String> {
+pub async fn download(app: AppHandle, url: String, kind: Kind, folder: Option<String>, on_event: Channel<DownloadEvent>) -> Result<(), String> {
     if !url.starts_with("https://") {
         return Err("Only https links can be downloaded.".to_string());
     }
-    tauri::async_runtime::spawn_blocking(move || run_download(&url, kind, folder.as_deref(), &on_event))
+    tauri::async_runtime::spawn_blocking(move || run_download(&app, &url, kind, folder.as_deref(), &on_event))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -250,24 +288,18 @@ fn parse_playlist(json: &str) -> Result<PlaylistInfo, String> {
 
 /// List a playlist's videos (the first 300) without downloading anything.
 #[tauri::command]
-pub async fn playlist_info(url: String) -> Result<PlaylistInfo, String> {
+pub async fn playlist_info(app: AppHandle, url: String) -> Result<PlaylistInfo, String> {
     if !url.starts_with("https://") {
         return Err("Only https links are supported.".to_string());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let out = Command::new(tool("yt-dlp")?)
-            .args(["--js-runtimes", "node", "--flat-playlist", "--playlist-end", "300", "--no-warnings", "-J", "--"])
-            .arg(&url)
-            .env("PYTHONUTF8", "1")
-            .env("PYTHONIOENCODING", "utf-8")
-            .stdin(Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW)
-            .output()
-            .map_err(|e| format!("Couldn't start yt-dlp: {e}"))?;
-        if !out.status.success() {
-            return Err(last_error(&String::from_utf8_lossy(&out.stderr)));
-        }
-        parse_playlist(&String::from_utf8_lossy(&out.stdout))
+        let args = ["--flat-playlist", "--playlist-end", "300", "--no-warnings", "-J", "--"]
+            .iter()
+            .map(|a| a.to_string())
+            .chain([url])
+            .collect();
+        let printed = run_ytdlp(&app, args, |_| {})?;
+        parse_playlist(&printed)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -298,6 +330,16 @@ mod tests {
         assert!(parse_playlist("not json").unwrap_err().contains("Couldn't read"));
         assert_eq!(parse_playlist(r#"{"title":"x"}"#).unwrap_err(), "That link isn't a playlist.");
         assert_eq!(parse_playlist(r#"{"entries":[]}"#).unwrap_err(), "That playlist has no playable videos.");
+    }
+
+    #[test]
+    fn download_options_end_with_the_url_after_a_double_dash() {
+        let args = download_args(Kind::Audio, Path::new("stage"), "https://example.com/v");
+        assert_eq!(&args[args.len() - 2..], ["--", "https://example.com/v"]);
+        assert!(args.windows(2).any(|w| w == ["-P", "stage"]));
+        assert!(args.contains(&"mp3".to_string()));
+        let video = download_args(Kind::Video, Path::new("stage"), "https://example.com/v");
+        assert!(video.contains(&"mp4".to_string()) && !video.contains(&"mp3".to_string()));
     }
 
     #[test]

@@ -1,9 +1,12 @@
 //! Browsing and changing files: the explorer's drives, folders, rename, delete and thumbnails.
 
 use serde::Serialize;
+#[cfg(windows)]
 use std::os::windows::fs::MetadataExt;
+#[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
+#[cfg(windows)]
 use std::process::Command;
 use std::time::UNIX_EPOCH;
 use tauri::AppHandle;
@@ -11,10 +14,26 @@ use tauri::AppHandle;
 use crate::icons::{icon_key, load_icons, save_icons};
 use crate::names::clean_name;
 use crate::paths::library_path;
+#[cfg(windows)]
+use crate::paths::user_folder;
 use crate::tools::ffmpeg_image;
 
+#[cfg(windows)]
 const ATTR_HIDDEN: u32 = 0x2;
+#[cfg(windows)]
 const ATTR_SYSTEM: u32 = 0x4;
+
+/// Files Windows marks hidden or system, or (elsewhere) whose name starts with a dot.
+#[cfg(windows)]
+fn is_hidden(item: &std::fs::DirEntry, meta: &std::fs::Metadata) -> bool {
+    let _ = item;
+    meta.file_attributes() & (ATTR_HIDDEN | ATTR_SYSTEM) != 0
+}
+
+#[cfg(not(windows))]
+fn is_hidden(item: &std::fs::DirEntry, _meta: &std::fs::Metadata) -> bool {
+    item.file_name().to_string_lossy().starts_with('.')
+}
 
 /// One row in the file explorer. Sent to the frontend as JSON.
 #[derive(Serialize)]
@@ -35,30 +54,50 @@ pub struct Place {
     path: String,
 }
 
-/// Drive letters that currently exist, e.g. ["C:\\", "D:\\"].
+/// Drive letters that currently exist, e.g. ["C:\\", "D:\\"]. Android has no drives (see `list_places`).
 #[tauri::command]
 pub async fn list_drives() -> Vec<String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        ('A'..='Z')
-            .map(|c| format!("{c}:\\"))
-            .filter(|p| Path::new(p).exists())
-            .collect()
-    })
-    .await
-    .unwrap_or_default()
+    #[cfg(windows)]
+    {
+        tauri::async_runtime::spawn_blocking(|| {
+            ('A'..='Z')
+                .map(|c| format!("{c}:\\"))
+                .filter(|p| Path::new(p).exists())
+                .collect()
+        })
+        .await
+        .unwrap_or_default()
+    }
+    #[cfg(not(windows))]
+    {
+        Vec::new()
+    }
+}
+
+/// Where the well-known folders live, and which ones to show.
+#[cfg(windows)]
+fn known_places() -> (Option<PathBuf>, [&'static str; 5]) {
+    (user_folder(), ["Music", "Downloads", "Videos", "Documents", "Desktop"])
+}
+
+/// On a phone `profile` is the whole shared storage, and these are the folders in it that need the storage permission to open.
+#[cfg(not(windows))]
+fn known_places() -> (Option<PathBuf>, [&'static str; 5]) {
+    (Some(PathBuf::from("/storage/emulated/0")), ["Music", "Download", "Movies", "Pictures", "Documents"])
 }
 
 /// Sidebar shortcuts: your offline library first, then well-known folders that exist on disk.
+/// On a phone these are also the top level of Browse.
 #[tauri::command]
 pub async fn list_places() -> Vec<Place> {
-    let Some(profile) = std::env::var_os("USERPROFILE").map(PathBuf::from) else {
+    let (Some(profile), names) = known_places() else {
         return Vec::new();
     };
     let library = library_path().ok().map(|path| Place {
         name: "Library".to_string(),
         path: path.to_string_lossy().into_owned(),
     });
-    let known = ["Music", "Downloads", "Videos", "Documents", "Desktop"]
+    let known = names
         .into_iter()
         .filter_map(|name| {
             let path = profile.join(name);
@@ -67,7 +106,9 @@ pub async fn list_places() -> Vec<Place> {
                 path: path.to_string_lossy().into_owned(),
             })
         });
-    library.into_iter().chain(known).collect()
+    // Apps like SHAREit and WhatsApp keep music in folders of their own, so a phone also gets the whole storage.
+    let phone = cfg!(not(windows)).then(|| Place { name: "Phone".to_string(), path: profile.to_string_lossy().into_owned() });
+    library.into_iter().chain(phone).chain(known).collect()
 }
 
 /// List one folder: folders first, then files, each sorted by name.
@@ -80,7 +121,7 @@ pub async fn list_dir(path: String) -> Result<Vec<Entry>, String> {
             .flatten()
             .filter_map(|item| {
                 let meta = item.metadata().ok()?;
-                if meta.file_attributes() & (ATTR_HIDDEN | ATTR_SYSTEM) != 0 {
+                if is_hidden(&item, &meta) {
                     return None;
                 }
                 let file_path = item.path();
@@ -162,6 +203,11 @@ pub async fn delete_paths(app: AppHandle, paths: Vec<String>) -> Result<(), Stri
         if items.iter().any(|p| p.parent().is_none()) {
             return Err("Drives can't be deleted.".to_string());
         }
+        // No Recycle Bin on Android, and deleting for good isn't acceptable without a way back.
+        if cfg!(not(windows)) {
+            return Err("Deleting isn't available on Android yet.".to_string());
+        }
+        #[cfg(windows)]
         trash::delete_all(&items).map_err(|e| e.to_string())?;
 
         let mut icons = load_icons(&app);
@@ -195,12 +241,20 @@ pub async fn make_dir(parent: String, name: String) -> Result<String, String> {
 /// Open the normal Windows Explorer with the item selected.
 #[tauri::command]
 pub async fn reveal_in_explorer(path: String) -> Result<(), String> {
-    // explorer.exe reports failure even when it works, so only a failure to launch is an error.
-    Command::new("explorer.exe")
-        .raw_arg(format!("/select,\"{path}\""))
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    #[cfg(windows)]
+    {
+        // explorer.exe reports failure even when it works, so only a failure to launch is an error.
+        Command::new("explorer.exe")
+            .raw_arg(format!("/select,\"{path}\""))
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        Err("There is no file manager to show this in.".to_string())
+    }
 }
 
 /// Use any image as a song's thumbnail: saved as a .jpg next to the file. Returns its path.

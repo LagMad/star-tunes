@@ -3,7 +3,8 @@
   import Artwork from "./Artwork.svelte";
   import { dock } from "$lib/windows/dock.svelte";
   import Icon from "$lib/ui/Icon.svelte";
-  import { MODULE_NAMES, MODULES } from "$lib/windows/modules";
+  import { availableModules, MODULES, type ModuleName } from "$lib/windows/modules";
+  import { isMobile } from "$lib/core/platform";
   import { player } from "./playback.svelte";
   import RepeatIcon from "./RepeatIcon.svelte";
   import SeekBar from "./SeekBar.svelte";
@@ -11,7 +12,8 @@
   import TitleBar from "$lib/ui/TitleBar.svelte";
   import VolumeBar from "./VolumeBar.svelte";
 
-  let { onabout, onfull }: { onabout: () => void; onfull: () => void } = $props();
+  // On a phone there are no pop-out windows: `onmodule` opens the module full-screen instead, and there is no Full mode.
+  let { onabout, onfull, onmodule }: { onabout: () => void; onfull?: () => void; onmodule?: (name: ModuleName) => void } = $props();
 
   let menuOpen = $state(false);
 
@@ -55,14 +57,19 @@
       {#if menuOpen}
         <div class="flex flex-col gap-[3px]">
           <div class="mb-1 text-sm text-magenta">MODULES</div>
-          {#each MODULE_NAMES as name}
-            <button class="flex items-center gap-2 border-none bg-transparent px-1 py-[5px] text-left hover:bg-cyan hover:text-space" onclick={() => dock.toggle(name)}>
+          {#each availableModules(isMobile) as name}
+            <button
+              class={["flex items-center gap-2 border-none bg-transparent px-1 text-left hover:bg-cyan hover:text-space", onmodule ? "py-2.5" : "py-[5px]"]}
+              onclick={() => (onmodule ? onmodule(name) : dock.toggle(name))}
+            >
               <Icon name={MODULES[name].icon} size={16} />
               <span class="flex-1">{MODULES[name].title}</span>
-              <span>{dock.isOpen(name) ? "[X]" : "[ ]"}</span>
+              {#if !onmodule}<span>{dock.isOpen(name) ? "[X]" : "[ ]"}</span>{/if}
             </button>
           {/each}
-          <div class="mt-2 text-sm leading-[1.5] text-dim">Each module opens on a free edge of the player. Drag one against a window edge to attach it. Minimize shrinks it to an icon.</div>
+          {#if !onmodule}
+            <div class="mt-2 text-sm leading-[1.5] text-dim">Each module opens on a free edge of the player. Drag one against a window edge to attach it. Minimize shrinks it to an icon.</div>
+          {/if}
         </div>
       {:else}
         <Artwork src={art} placeholder mini />

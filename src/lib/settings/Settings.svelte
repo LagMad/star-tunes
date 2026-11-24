@@ -1,5 +1,6 @@
 <script lang="ts">
   import { hub } from "$lib/core/hub.svelte";
+  import { isMobile } from "$lib/core/platform";
   import { colorOf, PALETTE, type ColorKey, type SettingsData, type StartMode } from "$lib/core/theme";
 
   const s = $derived(hub.settings);
@@ -70,6 +71,8 @@
     </button>
   </section>
 
+  <!-- Windows-only options: a phone has no tray, no start-with-Windows and no window modes. -->
+  {#if !isMobile}
   <section>
     <div class={heading}>STARTUP</div>
     <button class={toggle} role="checkbox" aria-checked={s.openOnStartup} onclick={() => change({ openOnStartup: !s.openOnStartup })}>
@@ -90,4 +93,5 @@
       {/each}
     </div>
   </section>
+  {/if}
 </div>
