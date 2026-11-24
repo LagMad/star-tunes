@@ -11,6 +11,7 @@ Built with Tauri 2 (Rust) and SvelteKit (Svelte 5, TypeScript).
 - **Queue**: remove, clear, reorder (drag or Alt+Up/Down). Shuffle and repeat.
 - **Spectrum visualizer** (local files) and **vinyl mode**: click the artwork of an offline song, then drag the record to scrub.
 - **Two modes**: Full (one window) and Mini (iPod-style player with a pixel click-wheel). In Mini mode, modules pop out as their own windows that snap to each other, minimize to an icon, and detach.
+- **Settings**: pick every UI color, set a background picture, run in the background (tray), open with Windows, and choose the mode to start in.
 - Session memory: queue, volume, mode, window layout and more come back next launch (nothing auto-plays).
 
 Keyboard shortcuts are listed in `src/lib/player/shortcuts.ts`.

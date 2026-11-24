@@ -16,11 +16,13 @@ src/
     browse/             Explorer: the self-designed file explorer
     library/            getting music in: Dropper (links), DownloadList
                           downloads.svelte.ts, providers.ts (link parsing)
+    settings/           Settings: colors, background, startup options
     windows/            layout, modes and pop-out windows
                           MainWindow, FullLayout, ModuleWindow
                           dock.svelte.ts + dockRules.ts, fullLayout.ts, modules.ts, mode.ts
     core/               plumbing everything uses
                           hub.svelte.ts, hostCommands.ts, session.svelte.ts
+                          settings.svelte.ts (the store), theme.ts (palette, defaults, CSS variables)
 src-tauri/
   src/
     lib.rs              app setup and the list of commands, nothing else
@@ -31,6 +33,7 @@ src-tauri/
     names.rs            rules for file and folder names
     paths.rs            the library folder and the app data folder
     session.rs          saved session
+    shell.rs            tray icon and "run in background", start with Windows
     test_util.rs        helpers for unit tests
   binaries/             yt-dlp and ffmpeg sidecars (not in git)
   capabilities/         what the windows may do
@@ -52,8 +55,9 @@ Commands are small `#[tauri::command]` functions in `files.rs`, `icons.rs`, `dow
 ## Frontend
 
 - **One owner:** the main window owns the singletons `player`, `downloads` and `session`. Every panel talks to `hub` (`core/hub.svelte.ts`). In the main window the hub calls the stores directly; in pop-out windows it uses Tauri events (`hub:cmd`, `hub:reply:<id>`, `hub:state`, `hub:request-state`). State is mirrored at most 10 times a second and de-duplicated. To give panels a new ability, add a command to the hub and to `core/hostCommands.ts`.
-- **Full-mode layout** (`windows/fullLayout.ts` is pure; `windows/FullLayout.svelte` draws it): two columns of panels, rearranged by dragging a panel's title bar, with a dashed "DROP HERE" preview and the other panels sliding aside. Panels are absolutely positioned from the layout and their order in the page never changes, because reparenting the Player would reload the YouTube iframe. Saved as `session.fullLayout`. Panels can be closed and reopened from the PANELS menu.
-- **Modules** (`windows/modules.ts`): browse, dropper, downloads, queue. Pop-outs are windows labeled `mod-<module>` and are owned by `main` (they minimize and close with it).
+- **Full-mode layout** (`windows/fullLayout.ts` is pure; `windows/FullLayout.svelte` draws it): two columns of panels, rearranged by dragging a panel's title bar, with a dashed "DROP HERE" preview and the other panels sliding aside. Panels are absolutely positioned from the layout and their order in the page never changes, because reparenting the Player would reload the YouTube iframe. Saved as `session.fullLayout`. Panels can be closed and reopened from the PANELS menu. A panel added in a later version (see `ADDED_LATER` in `fullLayout.ts`) is appended to old saved layouts, closed.
+- **Settings** (`core/settings.svelte.ts`, `core/theme.ts`, `settings/Settings.svelte`): saved inside the session file. Every window applies the colors itself by setting the `--space`, `--panel`, ... CSS variables on the page (`applyTheme`); pop-outs get the values through the hub mirror, and change them with the `setSettings` command. The default colors exist twice, in `theme.ts` (`PALETTE`) and in `:root` of `app.css`, and must match. The background picture is a file path (set from Browse's right-click menu) drawn by `Sky.svelte`. "Run in background" and "open on startup" are carried out in Rust (`shell.rs`): closing hides every window and a tray icon (created only while the option is on) shows or quits the app; startup uses `tauri-plugin-autostart`. "Start in" overrides the saved mode at launch (`MainWindow.svelte`).
+- **Modules** (`windows/modules.ts`): browse, dropper, downloads, queue, settings. Pop-outs are windows labeled `mod-<module>` and are owned by `main` (they minimize and close with it).
 - **Docking** (`windows/dockRules.ts` is pure; `windows/dock.svelte.ts` manages windows): snap 18 px, minimum overlap 24, the last window can't minimize, and new windows take an empty edge that fits fully on screen. Moves we make ourselves are ignored for 250 ms (their echo). While the user drags a window, attached windows are placed from fixed offsets taken at the start of the drag (never "old position + delta", which drifted), and moves for one window are sent one at a time, newest wins. The `live` flag stops the layout being saved until startup restore has finished.
 - **Playback** (`player/playback.svelte.ts`): one `<video>` element plays local audio and video; YouTube uses the IFrame API (`player/youtube.ts`). The iframe and the media element live in one persistent host element: never move or remove the YouTube iframe (the Full layout stays mounted off-screen in Mini mode). The spectrum and the vinyl work only for local files (the asset protocol sends CORS headers, so Web Audio is allowed).
 - **Views:** the picture area cycles picture, video, vinyl on click (`player.cycleView`). Mini mode has no video, only picture and vinyl.

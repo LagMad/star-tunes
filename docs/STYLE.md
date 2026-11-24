@@ -6,6 +6,8 @@ Dark space with neon accents, drawn as a Windows 95 desktop: beveled panels, pix
 
 Colors are CSS variables in `src/app.css`, and the `@theme` block there turns each into a Tailwind color (`bg-panel`, `text-cyan`, `border-edge-light`; `--text` is `text-fg`). Only these colors exist in Tailwind, so a made-up one fails visibly. Don't hard-code hex in components (the click-wheel SVG, the vinyl and the landing preview's tint are the exceptions).
 
+The user can change all of these in Settings, so never copy a color's value elsewhere: use the variable. The values below are the defaults.
+
 | Variable | Use |
 |---|---|
 | `--space` `#07071a` | background |
