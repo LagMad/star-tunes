@@ -13,7 +13,7 @@ Built with Tauri 2 (Rust) and SvelteKit (Svelte 5, TypeScript).
 - **Two modes**: Full (one window) and Mini (iPod-style player with a pixel click-wheel). In Mini mode, modules pop out as their own windows that snap to each other, minimize to an icon, and detach.
 - Session memory: queue, volume, mode, window layout and more come back next launch (nothing auto-plays).
 
-Keyboard shortcuts are listed in `src/lib/shortcuts.ts`.
+Keyboard shortcuts are listed in `src/lib/player/shortcuts.ts`.
 
 ## Setup
 
@@ -41,7 +41,7 @@ cd src-tauri; cargo test
 - Library (downloads): `%USERPROFILE%\Music\Star Tunes`
 - Session and custom icons: `%APPDATA%\com.startunes.app\`
 
-See `CLAUDE.md` for architecture and working rules, and `STYLE.md` for the visual and code style.
+See `docs/ARCHITECTURE.md` for where things are, `docs/STYLE.md` for the look and code style, and `CLAUDE.md` for working rules.
 
 ## Credits
 

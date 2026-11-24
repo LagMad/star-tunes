@@ -1,4 +1,4 @@
-# STYLE.md
+# Style guide
 
 ## Visual language
 
@@ -29,7 +29,7 @@ Colors are CSS variables in `src/app.css`, and the `@theme` block there turns ea
 ## Code style
 
 - TypeScript strict, Svelte 5 runes. Stores are classes in `*.svelte.ts` exported as singletons.
-- Pure logic goes in plain `.ts` files (`dockRules.ts`, `shortcuts.ts`, `providers.ts`, `media.ts`) so it can be tested without a window.
+- Pure logic goes in plain `.ts` files (`windows/dockRules.ts`, `player/shortcuts.ts`, `library/providers.ts`, `player/media.ts`) so it can be tested without a window.
 - Styling is Tailwind v4 utilities in the markup; components have no `<style>` block. PascalCase component files, camelCase module files.
   - `src/app.css` imports only Tailwind's theme and utilities (no preflight reset) and holds the base rules plus three shared looks, `.bevel`, `.sunken` and `.btn` (in the `components` layer, so a utility on the same element always wins). Spacing unit is 4px (`p-2` = 8px) and the font sizes are `text-sm` (11px) or arbitrary like `text-[14px]`.
   - Write full literal class names (no `` `p-${n}` ``): Tailwind finds classes by scanning the source text. Conditional classes use Svelte's array form: `class={["flex", on && "text-lime"]}`.

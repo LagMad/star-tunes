@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Context for working on Star Tunes. Read this first; see `STYLE.md` for look and code style.
+Context for working on Star Tunes. Read this first; see `docs/ARCHITECTURE.md` and `docs/STYLE.md`.
 
 ## What this is
 
@@ -22,18 +22,13 @@ cd src-tauri; cargo test # Rust unit tests (6)
 
 ## Architecture
 
-**Rust (`src-tauri/src/lib.rs`)**: commands for `list_drives`, `list_places`, `list_dir`, `download`, `update_ytdlp`, `playlist_info`, `load_session`, `save_session`, `rename_path`, `delete_paths` (Recycle Bin via `trash`), `make_dir`, `reveal_in_explorer`, `set_thumbnail`, custom icon get/set/clear, `quit_app`. Sidecars resolve via `current_exe().parent()`. Session and icons are saved atomically (tmp + rename) in `app_data_dir`.
+See `docs/ARCHITECTURE.md` for the folder map and how the pieces work (the hub, docking, playback, downloads); `docs/STYLE.md` has the look and the Tailwind rules. Short version:
 
-**Downloads**: yt-dlp writes into a hidden `.downloading-<nanos>` staging dir; on success `publish()` moves media + jpg into the Library with a clean name (`free_stem` gives `Title (2)` on a clash, never overwrites). Never put the video ID in file names. Playlist info uses `--flat-playlist`, drops private/deleted entries, rejects mixes (`RD...`).
-
-**Frontend (`src/lib`)**:
-- The **main window owns** the singletons `player` (`playback.svelte.ts`), `downloads`, `session`. Every panel talks to `hub` (`hub.svelte.ts`). In the main window hub calls the stores directly; in pop-out windows it uses Tauri events (`hub:cmd`, `hub:reply:<id>`, `hub:state`, `hub:request-state`). State is mirrored at <= 10 Hz and deduped. To add a feature panels can use, add a command to `hub` and `hostCommands.ts`.
-- **Full-mode layout** (`fullLayout.ts` pure, `FullLayout.svelte`): two columns of panels, rearranged by dragging a panel's title bar, with a dashed "DROP HERE" preview and the other panels sliding to their new places. Panels are absolutely positioned from the layout and their DOM order never changes (reparenting the Player would reload the YouTube iframe). Saved as `session.fullLayout`.
-- **Modules** (`modules.ts`): browse, dropper, downloads, queue. Pop-outs are windows labeled `mod-<module>`; `src/routes/+page.svelte` picks the view from the window label. Pop-outs are owned by `main` (minimize/close together).
-- **Docking** (`dockRules.ts` is pure and unit-testable; `dock.svelte.ts` manages windows): snap 18 px, min overlap 24, last window can't minimize, new windows take an empty edge that fits fully on screen. Own moves are ignored for 250 ms (echo). While the user drags a window, attached windows are placed from fixed offsets taken at the start of the drag (never "old position + delta", which drifted), and moves per window are sent one at a time, newest wins. The `live` flag stops saving the layout until startup restore finishes.
-- **Playback**: one `<video>` element plays local audio and video; YouTube uses the IFrame API (`youtube.ts`). The iframe and media element live in a persistent host element: never move or remove the YouTube iframe (Full layout stays mounted off-screen in Mini mode). The spectrum and vinyl work only for local files (the asset protocol sends CORS headers, so Web Audio is allowed).
+- Frontend: `src/lib/{ui,player,browse,library,windows,core}`, imported as `$lib/<folder>/<file>`. Put new code in the folder named for what it does.
+- Backend: `src-tauri/src` has one small file per job (`files`, `icons`, `download`, `tools`, `names`, `paths`, `session`); `lib.rs` only lists the commands.
+- The main window owns the player, downloads and session; every panel talks to `hub`.
 - Svelte 5 runes only (`$state`, `$derived`, `$effect`); stores are classes in `.svelte.ts`.
-- Styling is Tailwind v4 (`@tailwindcss/vite`, no preflight); see `STYLE.md` for the rules. There are no component `<style>` blocks. To check a styling change for regressions, snapshot `getComputedStyle` of every element before and after in the browser preview, keyed by DOM path (the Tailwind migration was verified this way); remember the preview tab only runs layout (ResizeObserver) while the Browser pane is visible.
+- Styling is Tailwind v4 with no component `<style>` blocks. To check a styling change for regressions, snapshot `getComputedStyle` of every element before and after in the browser preview, keyed by DOM path (the Tailwind migration was verified this way); the preview tab only runs layout (ResizeObserver) while the Browser pane is visible.
 
 ## Rules and gotchas
 
