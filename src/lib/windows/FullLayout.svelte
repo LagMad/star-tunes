@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import LinkPanel from "$lib/library/LinkPanel.svelte";
   import Explorer from "$lib/browse/Explorer.svelte";
+  import Playlists from "$lib/library/Playlists.svelte";
   import { computeRects, dropTarget, GROWS, moveTo, PANEL_IDS, toggleClosed, type Column, type PanelId } from "./fullLayout";
   import { hub } from "$lib/core/hub.svelte";
   import Panel from "$lib/ui/Panel.svelte";
@@ -19,7 +20,7 @@
   const slide = "transition-[left,top,width,height] duration-160 ease-[ease]";
 
   const PAD = 8; // matches the padding of <main>
-  const TITLES: Record<PanelId, string> = { browse: "BROWSE", player: "NOW PLAYING", dropper: "LINKS & DOWNLOADS", queue: "QUEUE", settings: "SETTINGS" };
+  const TITLES: Record<PanelId, string> = { browse: "BROWSE", player: "NOW PLAYING", dropper: "LINKS & DOWNLOADS", queue: "QUEUE", playlists: "PLAYLISTS", settings: "SETTINGS" };
 
   // Panels never change place in the page itself (moving the video player's element would stop its
   // playback). Each one is positioned from the layout instead, so rearranging is only a change of numbers.
@@ -152,6 +153,7 @@
             {:else if id === "player"}<Player />
             {:else if id === "dropper"}<LinkPanel />
             {:else if id === "queue"}<Queue />
+            {:else if id === "playlists"}<Playlists />
             {:else}<Settings />{/if}
           </Panel>
         </div>

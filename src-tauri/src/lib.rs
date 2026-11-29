@@ -10,6 +10,7 @@ mod shell;
 #[cfg(mobile)]
 #[path = "shell_mobile.rs"]
 mod shell;
+mod tags;
 mod tools;
 #[cfg(test)]
 mod test_util;
@@ -47,6 +48,8 @@ pub fn run() {
             icons::get_custom_icons,
             icons::set_custom_icon,
             icons::clear_custom_icon,
+            tags::read_tags,
+            tags::save_background,
             native::storage_status,
             native::request_storage,
             native::list_songs,

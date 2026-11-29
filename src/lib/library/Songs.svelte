@@ -3,6 +3,13 @@
   import { onMount } from "svelte";
   import { hub } from "$lib/core/hub.svelte";
   import type { Track } from "$lib/player/media";
+  import ContextMenu, { type MenuItem } from "$lib/ui/ContextMenu.svelte";
+  import MenuDots from "$lib/ui/MenuDots.svelte";
+  import LetterRail from "./LetterRail.svelte";
+  import { groupByLetter } from "./listView";
+  import PlaylistPicker from "./PlaylistPicker.svelte";
+  import SongLabel from "./SongLabel.svelte";
+  import ViewPicker from "./ViewPicker.svelte";
 
   // Phone only: every song on the phone, from Android's own index, wherever the file is.
   type Song = { path: string; title: string; artist: string | null; duration: number };
@@ -23,8 +30,31 @@
     });
   });
 
+  // Sections by first letter, in the order the A-Z strip jumps through (Android's own order can split a letter).
+  const groups = $derived(groupByLetter(shown, (s) => s.title));
+  const ordered = $derived(groups.flatMap((g) => g.items));
+  const present = $derived(new Set(groups.map((g) => g.letter)));
+
+  let listEl: HTMLDivElement;
+  let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  let adding = $state<Track[] | null>(null);
+
   const toTrack = (s: Song): Track => ({ title: s.artist ? `${s.title} - ${s.artist}` : s.title, path: s.path, video: false });
-  const length = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+
+  function jump(letter: string) {
+    listEl.querySelector(`[data-letter="${letter}"]`)?.scrollIntoView({ block: "start" });
+  }
+
+  /** The same choices as a song's right-click menu in Browse, for what All Songs can do. */
+  function menuFor(s: Song): MenuItem[] {
+    return [
+      { label: "Play", action: () => play(s) },
+      { label: "Add to queue", action: () => void hub.run("enqueue", [toTrack(s)]) },
+      { label: "Add to playlist...", action: () => (adding = [toTrack(s)]) },
+      { separator: true },
+      { label: "Copy path", action: () => void navigator.clipboard.writeText(s.path).catch(() => {}) },
+    ];
+  }
 
   /** Read the list. A full scan first asks Android to index files it hasn't seen, which takes longer. */
   async function load(fullScan: boolean) {
@@ -58,18 +88,21 @@
     else void hub.run("enqueue", [toTrack(s)], true);
   }
 
-  const playAll = () => void hub.run("play", shown.map(toTrack), 0);
+  const playAll = () => void hub.run("play", ordered.map(toTrack), 0);
 
   onMount(() => void load(false));
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col gap-1">
-  <input
-    class="sunken min-w-0 [font:inherit] px-1.5 py-2 text-fg outline-none select-text focus:[border-color:var(--edge-dark)_var(--cyan)_var(--cyan)_var(--edge-dark)]"
-    bind:value={query}
-    placeholder="Search songs"
-    aria-label="Search songs"
-  />
+  <div class="flex gap-1">
+    <input
+      class="sunken min-w-0 flex-1 [font:inherit] px-1.5 py-2 text-fg outline-none select-text focus:[border-color:var(--edge-dark)_var(--cyan)_var(--cyan)_var(--edge-dark)]"
+      bind:value={query}
+      placeholder="Search songs"
+      aria-label="Search songs"
+    />
+    <ViewPicker />
+  </div>
   <div class="flex gap-1">
     <button class="btn flex-1 py-2 disabled:cursor-default disabled:opacity-50" onclick={() => load(false)} disabled={busy}>QUICK SCAN</button>
     <button class="btn flex-1 py-2 disabled:cursor-default disabled:opacity-50" onclick={() => load(true)} disabled={busy}>FULL SCAN</button>
@@ -77,25 +110,39 @@
   </div>
   {#if message}<div class="text-sm leading-[1.4] text-lime [word-break:break-word]">{message}</div>{/if}
 
-  <div class="sunken min-h-0 flex-1 overflow-y-auto">
-    {#if !allowed}
-      <div class="m-1.5 flex flex-col gap-1.5 bg-panel p-2">
-        <span class="text-sm leading-[1.4]">Star Tunes needs permission to see the music on your phone.</span>
-        <button class="btn py-2" onclick={allow}>ALLOW ACCESS</button>
-      </div>
-    {:else if busy && songs.length === 0}
-      <p class="m-0 p-3 text-dim">Loading...</p>
-    {:else if shown.length === 0}
-      <p class="m-0 p-3 text-dim">{songs.length === 0 ? "No songs found. Try FULL SCAN." : "No song matches."}</p>
-    {/if}
-    {#each shown as s (s.path)}
-      <div class="border-b border-edge-dark">
-        <button class="block w-full border-none bg-transparent px-1.5 py-2.5 text-left hover:bg-cyan hover:text-space" onclick={() => play(s)}>
-          <span class="block truncate">{s.title}</span>
-          <span class="block truncate text-sm opacity-70">{s.artist ?? "Unknown artist"} &middot; {length(s.duration)}</span>
-        </button>
-      </div>
-    {/each}
+  <div class="flex min-h-0 flex-1 gap-0.5">
+    <div class="sunken min-h-0 flex-1 overflow-y-auto" id="songlist" bind:this={listEl}>
+      {#if !allowed}
+        <div class="m-1.5 flex flex-col gap-1.5 bg-panel p-2">
+          <span class="text-sm leading-[1.4]">Star Tunes needs permission to see the music on your phone.</span>
+          <button class="btn py-2" onclick={allow}>ALLOW ACCESS</button>
+        </div>
+      {:else if busy && songs.length === 0}
+        <p class="m-0 p-3 text-dim">Loading...</p>
+      {:else if shown.length === 0}
+        <p class="m-0 p-3 text-dim">{songs.length === 0 ? "No songs found. Try FULL SCAN." : "No song matches."}</p>
+      {/if}
+      {#each groups as g (g.letter)}
+        <div class="sticky top-0 z-1 border-b border-edge-dark bg-panel-2 px-1.5 py-0.5 text-sm text-magenta" data-letter={g.letter}>{g.letter}</div>
+        {#each g.items as s (s.path)}
+          <div class="flex items-center border-b border-edge-dark hover:bg-cyan hover:text-space" role="listitem" oncontextmenu={(e) => (e.preventDefault(), (menu = { x: e.clientX, y: e.clientY, items: menuFor(s) }))}>
+            <button class="flex min-w-0 flex-1 border-none bg-transparent px-1.5 py-2 text-left text-inherit" onclick={() => play(s)}>
+              <SongLabel title={s.title} view={hub.settings.listView} path={s.path} artist={s.artist} duration={s.duration} />
+            </button>
+            <MenuDots label={s.title} onmenu={(x, y) => (menu = { x, y, items: menuFor(s) })} />
+          </div>
+        {/each}
+      {/each}
+    </div>
+    {#if groups.length > 1}<LetterRail {present} onjump={jump} />{/if}
   </div>
   <div class="sunken px-1.5 py-0.5 text-sm text-dim">{shown.length} of {songs.length} songs &middot; tap one to play</div>
 </div>
+
+{#if menu}
+  <ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />
+{/if}
+
+{#if adding}
+  <PlaylistPicker tracks={adding} onclose={() => (adding = null)} />
+{/if}

@@ -6,6 +6,7 @@
   import { availableModules, MODULES, type ModuleName } from "$lib/windows/modules";
   import { isMobile } from "$lib/core/platform";
   import { player } from "./playback.svelte";
+  import Queue from "./Queue.svelte";
   import RepeatIcon from "./RepeatIcon.svelte";
   import SeekBar from "./SeekBar.svelte";
   import Spectrum from "./Spectrum.svelte";
@@ -97,6 +98,12 @@
           </button>
           <VolumeBar class="min-w-0 flex-1" />
         </div>
+        {#if isMobile}
+          <!-- A phone's screen is taller than the iPod's, so the queue fills the room below the volume. -->
+          <div class="mt-1 flex min-h-0 flex-1 flex-col">
+            <Queue />
+          </div>
+        {/if}
       {/if}
     </div>
 

@@ -1,6 +1,8 @@
 // The user's choices (colors, background, startup behaviour) and how colors become CSS variables.
 // Pure functions, no window needed.
 
+import { isListView, type ListView } from "$lib/library/listView";
+
 export type StartMode = "last" | "full" | "mini";
 
 /** The colors that can be changed. Each is the CSS variable `--<key>` (see :root in app.css). */
@@ -34,6 +36,8 @@ export interface SettingsData {
   /** Closing the window hides it to the tray instead of quitting. */
   runInBackground: boolean;
   openOnStartup: boolean;
+  /** What song rows in Browse, All Songs and Playlists show. */
+  listView: ListView;
 }
 
 export const defaultSettings = (): SettingsData => ({
@@ -44,6 +48,7 @@ export const defaultSettings = (): SettingsData => ({
   startMode: "last",
   runInBackground: false,
   openOnStartup: false,
+  listView: "full",
 });
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -63,6 +68,7 @@ export function normalizeSettings(value: unknown): SettingsData {
   if (v.startMode === "last" || v.startMode === "full" || v.startMode === "mini") out.startMode = v.startMode;
   if (typeof v.runInBackground === "boolean") out.runInBackground = v.runInBackground;
   if (typeof v.openOnStartup === "boolean") out.openOnStartup = v.openOnStartup;
+  if (isListView(v.listView)) out.listView = v.listView;
   return out;
 }
 

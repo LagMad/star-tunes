@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { defaultLayout, normalizeLayout, type FullLayout } from "$lib/windows/fullLayout";
 import { player, type SavedPlayer } from "$lib/player/playback.svelte";
+import { playlists } from "$lib/library/playlistStore.svelte";
+import type { Playlist } from "$lib/library/playlistStore.svelte";
 import { settings } from "./settings.svelte";
 import type { SettingsData } from "./theme";
 
@@ -33,6 +35,7 @@ interface Saved {
   dock?: SavedDock;
   fullLayout?: FullLayout;
   settings?: SettingsData;
+  playlists?: Playlist[];
 }
 
 /** Everything that is remembered between launches. Lives in the main window only. */
@@ -70,6 +73,7 @@ class Session {
         if (saved.dock && Array.isArray(saved.dock.modules) && Array.isArray(saved.dock.links)) this.dock = saved.dock;
         this.fullLayout = normalizeLayout(saved.fullLayout);
         settings.restore(saved.settings);
+        playlists.restore(saved.playlists);
       }
     } catch {
       // A missing or damaged session file just means starting fresh.
@@ -88,6 +92,7 @@ class Session {
       dock: $state.snapshot(this.dock),
       fullLayout: $state.snapshot(this.fullLayout),
       settings: settings.snapshot(),
+      playlists: playlists.snapshot(),
     };
   }
 

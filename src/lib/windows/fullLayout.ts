@@ -1,6 +1,6 @@
 // Where the panels sit in Full mode: two columns, each a stack. Pure functions, no window needed.
 
-export type PanelId = "browse" | "player" | "dropper" | "queue" | "settings";
+export type PanelId = "browse" | "player" | "dropper" | "queue" | "playlists" | "settings";
 
 export interface FullLayout {
   left: PanelId[];
@@ -18,23 +18,23 @@ export interface PanelRect {
   h: number;
 }
 
-export const PANEL_IDS: PanelId[] = ["browse", "player", "dropper", "queue", "settings"];
+export const PANEL_IDS: PanelId[] = ["browse", "player", "dropper", "queue", "playlists", "settings"];
 
 /** Panels that no longer exist (Downloads now lives inside the dropper panel). Saved layouts just drop them. */
 const REMOVED = ["downloads"];
 
 /** Panels added after layouts were first saved. A saved layout without them gets them, closed, at the end of the right column. */
-const ADDED_LATER: PanelId[] = ["settings"];
+const ADDED_LATER: PanelId[] = ["settings", "playlists"];
 
 /** Panels that stretch to fill what is left of their column; the others keep their natural height. */
-export const GROWS: Record<PanelId, boolean> = { browse: true, player: false, dropper: false, queue: true, settings: true };
+export const GROWS: Record<PanelId, boolean> = { browse: true, player: false, dropper: false, queue: true, playlists: true, settings: true };
 
 export const SIDE_W = 420;
 export const GAP = 8;
 const MIN_GROW = 140;
 const GUESS_H = 200; // until a panel has been measured
 
-export const defaultLayout = (): FullLayout => ({ left: ["browse"], right: ["player", "dropper", "queue", "settings"], closed: ["settings"] });
+export const defaultLayout = (): FullLayout => ({ left: ["browse"], right: ["player", "dropper", "queue", "playlists", "settings"], closed: ["playlists", "settings"] });
 
 /** Accepts a saved layout only if it lists every panel exactly once; otherwise the default. */
 export function normalizeLayout(value: unknown): FullLayout {

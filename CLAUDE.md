@@ -13,7 +13,7 @@ npm install
 npm run tauri dev        # run the app (first Rust build takes minutes)
 npm run check            # svelte-check; must stay at 0 errors, 0 warnings
 cd src-tauri; cargo check
-cd src-tauri; cargo test # Rust unit tests (6)
+cd src-tauri; cargo test # Rust unit tests (10)
 ```
 
 - `cargo`/`rustup` may be missing from PATH in a fresh terminal: `$env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"`.
@@ -40,7 +40,7 @@ See `docs/ARCHITECTURE.md` for the folder map and how the pieces work (the hub, 
 - The Tauri `capabilities/default.json` covers windows `main` and `mod-*`; new window APIs need a permission added there.
 - After Rust, capability or config changes, the user must restart `npm run tauri dev`.
 - When testing in the browser preview (localhost:1420), mock `window.__TAURI_INTERNALS__`, and close the preview tab afterwards (it keeps playing music otherwise).
-- Not yet verified in a real Tauri window: the tray icon, run-in-background (does audio keep playing while hidden?), open on startup, the Settings pop-out and background picture, multi-window docking/snapping/minimize chips, pop-out Browse/Dropper, real drag-and-drop in Queue, vinyl with real audio, release build. Release build: YouTube embed error 153 with origin `http://tauri.localhost` is untested.
+- Not yet verified in a real Tauri window: the tray icon, run-in-background (does audio keep playing while hidden?), open on startup, the Settings pop-out and background picture, multi-window docking/snapping/minimize chips, pop-out Browse/Dropper, real drag-and-drop in Queue, vinyl with real audio, release build, tag and cover reading (`read_tags`) on real files and its art cache, the Settings background picker (desktop dialog, phone gallery and the JSON-bytes path on Android), touch reordering, the A-Z rail and the ... menus on a phone. Release build: YouTube embed error 153 with origin `http://tauri.localhost` is untested.
 
 ## Working style
 

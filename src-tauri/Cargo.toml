@@ -21,6 +21,8 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["protocol-asset", "tray-icon"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Reads artist, length and cover pictures from song files (pure Rust, so it builds for the phone too).
+lofty = "0.25.5"
 
 # Windows-only: the Recycle Bin, and the start-with-Windows entry (neither exists on a phone).
 [target.'cfg(windows)'.dependencies]

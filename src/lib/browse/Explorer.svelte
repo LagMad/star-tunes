@@ -7,6 +7,11 @@
   import Icon from "$lib/ui/Icon.svelte";
   import { isAudio, isMedia, isVideo, titleFromFile, type Track } from "$lib/player/media";
   import Modal from "$lib/ui/Modal.svelte";
+  import MenuDots from "$lib/ui/MenuDots.svelte";
+  import PlaylistPicker from "$lib/library/PlaylistPicker.svelte";
+  import SongLabel from "$lib/library/SongLabel.svelte";
+  import ViewPicker from "$lib/library/ViewPicker.svelte";
+  import { showsPicture } from "$lib/library/listView";
 
   type Entry = { name: string; path: string; is_dir: boolean; size: number; ext: string; modified: number };
   type Row = Entry & { thumb?: string };
@@ -42,6 +47,7 @@
   let newFolderName = $state("");
   let customIcons = $state<Record<string, string>>({}); // item path (lowercase) -> icon image
   let thumbVersion = $state(0); // bumped when a thumbnail changes, so the old picture isn't cached
+  let adding = $state<Track[] | null>(null); // songs waiting for "Add to playlist..." to pick a playlist
 
   // A song's thumbnail is the .jpg with the same name next to it. Those .jpg files are
   // hidden from the list (they show up as previews instead) so the library stays tidy.
@@ -258,6 +264,14 @@
     });
   }
 
+  async function addToPlaylist(r: Row) {
+    await attempt(async () => {
+      const list = r.is_dir ? await invoke<Entry[]>("list_dir", { path: r.path }) : entries;
+      const tracks = toTracks(list);
+      adding = r.is_dir ? tracks : tracks.filter((t) => t.path === r.path);
+    });
+  }
+
   const copyPath = (r: Row) => attempt(() => navigator.clipboard.writeText(r.path));
   const reveal = (r: Row) => attempt(() => invoke("reveal_in_explorer", { path: r.path }));
 
@@ -273,7 +287,12 @@
     const media = !r.is_dir && isMedia(r.ext);
     const items: MenuItem[] = [
       { label: media ? "Play" : "Open", action: () => open(r) },
-      ...(media || r.is_dir ? [{ label: "Add to queue", action: () => addToQueue(r) }] : []),
+      ...(media || r.is_dir
+        ? [
+            { label: "Add to queue", action: () => addToQueue(r) },
+            { label: "Add to playlist...", action: () => addToPlaylist(r) },
+          ]
+        : []),
       { separator: true },
       { label: "Rename", action: () => startRename(r) },
       { label: "Delete", danger: true, action: () => (dialog = { kind: "delete", row: r }) },
@@ -293,9 +312,14 @@
   function showMenu(e: MouseEvent, r: Row | null, index = -1) {
     e.preventDefault();
     e.stopPropagation();
+    menuAt(e.clientX, e.clientY, r, index);
+  }
+
+  /** Open a row's menu at a point (the right-click, or under its "..." button). */
+  function menuAt(x: number, y: number, r: Row | null, index = -1) {
     if (index >= 0) selected = index;
     const items = menuFor(r);
-    menu = items.length > 0 ? { x: e.clientX, y: e.clientY, items } : null;
+    menu = items.length > 0 ? { x, y, items } : null;
   }
 
   async function onkey(e: KeyboardEvent) {
@@ -354,6 +378,7 @@
   <div class="flex gap-1">
     <button class={["btn", tool, isMobile && "px-3 py-1.5"]} onclick={up} disabled={path === ""} aria-label="Up one folder">&lt;</button>
     <button class={["btn", tool, isMobile && "px-3 py-1.5"]} onclick={() => go(path)} disabled={path === ""} aria-label="Refresh">R</button>
+    <ViewPicker />
     <div class="sunken flex flex-1 items-center overflow-hidden px-1 py-0.5 whitespace-nowrap">
       {#if isMobile}
         <span class="min-w-0 flex-1 truncate px-0.5">{folderName}</span>
@@ -417,7 +442,7 @@
           onkeydown={null}
           tabindex="-1"
         >
-          <Icon name={iconFor(r)} src={iconSrc(r)} size={20} />
+          {#if !isMedia(r.ext) || renamingPath === r.path || (!showsPicture(hub.settings.listView) && iconSrc(r))}<Icon name={iconFor(r)} src={iconSrc(r)} size={20} />{/if}
           {#if renamingPath === r.path}
             <input
               class="min-w-0 flex-1 [font:inherit] border-2 border-solid border-magenta bg-space px-1 py-px text-fg outline-none select-text"
@@ -433,10 +458,16 @@
               ondblclick={(e) => e.stopPropagation()}
               aria-label="New name"
             />
+          {:else if isMedia(r.ext)}
+            <!-- A song or video shows what the VIEW button asks for. -->
+            <SongLabel title={titleFromFile(r.name)} view={hub.settings.listView} path={r.path} thumb={r.thumb ?? null} icon={iconFor(r)} iconSrc={iconSrc(r)} />
           {:else}
             <span class="flex-1 truncate">{r.name}</span>
           {/if}
           <span class="text-sm opacity-80">{r.is_dir ? "" : formatSize(r.size)}</span>
+          {#if isMobile && !pick && r.ext !== "drive" && (r.is_dir || isMedia(r.ext))}
+            <MenuDots label={r.name} onmenu={(x, y) => menuAt(x, y, r, i)} />
+          {/if}
         </div>
       {/each}
     </div>
@@ -461,6 +492,10 @@
 
 {#if menu}
   <ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />
+{/if}
+
+{#if adding}
+  <PlaylistPicker tracks={adding} onclose={() => (adding = null)} />
 {/if}
 
 {#if dialog?.kind === "delete"}

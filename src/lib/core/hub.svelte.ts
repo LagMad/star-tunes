@@ -11,6 +11,7 @@ import { lockedLabels } from "$lib/windows/dockRules";
 import { downloads, type Job, type JobKind } from "$lib/library/downloads.svelte";
 import type { Track } from "$lib/player/media";
 import { player } from "$lib/player/playback.svelte";
+import { playlists, type Playlist } from "$lib/library/playlistStore.svelte";
 import { session } from "./session.svelte";
 import { settings } from "./settings.svelte";
 import { defaultSettings, type SettingsData } from "./theme";
@@ -46,6 +47,13 @@ export interface Commands {
   shortcut: [action: Action];
   /** Change some settings; fields left out stay as they are. */
   setSettings: [patch: Partial<SettingsData>];
+  /** Make a playlist (optionally with songs already in it); replies with its id. */
+  createPlaylist: [name: string, tracks?: Track[]];
+  renamePlaylist: [id: string, name: string];
+  deletePlaylist: [id: string];
+  addToPlaylist: [id: string, tracks: Track[]];
+  removeFromPlaylist: [id: string, index: number];
+  moveInPlaylist: [id: string, from: number, to: number];
   /** A pop-out window asking the dock to move, shade or close it. */
   dock: [windowLabel: string, action: "minimize" | "detach" | "attach" | "close"];
 }
@@ -70,6 +78,7 @@ interface HubState {
   /** Labels of pop-out windows that can't be minimized: each is the last open window of its group. */
   locked: string[];
   settings: SettingsData;
+  playlists: Playlist[];
 }
 
 const emptyState = (): HubState => ({
@@ -83,6 +92,7 @@ const emptyState = (): HubState => ({
   minimized: [],
   locked: [],
   settings: defaultSettings(),
+  playlists: [],
 });
 
 const minimizedLabels = () => session.dock.modules.filter((m) => m.minimized).map((m) => `mod-${m.name}`);
@@ -136,6 +146,9 @@ class Hub {
   get settings(): SettingsData {
     return isHost ? settings.data : this.#mirror.settings;
   }
+  get playlists(): Playlist[] {
+    return isHost ? playlists.lists : this.#mirror.playlists;
+  }
 
   /** Ask the main window to do something. In the main window it just happens. */
   run<K extends keyof Commands>(name: K, ...args: Commands[K]): Promise<unknown> {
@@ -182,6 +195,7 @@ function snapshot(): HubState {
     minimized: minimizedLabels(),
     locked: lockedLabels($state.snapshot(session.dock)),
     settings: settings.snapshot(),
+    playlists: playlists.snapshot(),
   };
 }
 

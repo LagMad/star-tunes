@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import LinkPanel from "$lib/library/LinkPanel.svelte";
   import Songs from "$lib/library/Songs.svelte";
+  import Playlists from "$lib/library/Playlists.svelte";
   import Explorer from "$lib/browse/Explorer.svelte";
   import { hub, label } from "$lib/core/hub.svelte";
   import Icon from "$lib/ui/Icon.svelte";
@@ -85,6 +86,8 @@
       <Explorer />
     {:else if name === "songs"}
       <Songs />
+    {:else if name === "playlists"}
+      <Playlists />
     {:else if name === "dropper"}
       <LinkPanel />
     {:else if name === "queue"}
