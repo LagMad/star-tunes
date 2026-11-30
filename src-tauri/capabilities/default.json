@@ -19,6 +19,7 @@
     "core:window:allow-set-focus",
     "core:window:allow-center",
     "core:webview:allow-create-webview-window",
-    "opener:allow-open-url"
+    "opener:allow-open-url",
+    "opener:allow-default-urls"
   ]
 }
