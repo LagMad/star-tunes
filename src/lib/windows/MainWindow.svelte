@@ -6,6 +6,7 @@
   import { registerHostCommands } from "$lib/core/hostCommands";
   import MiniPlayer from "$lib/player/MiniPlayer.svelte";
   import VideoFullscreen from "$lib/player/VideoFullscreen.svelte";
+  import { player } from "$lib/player/playback.svelte";
   import Modal from "$lib/ui/Modal.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { isMobile } from "$lib/core/platform";
@@ -31,12 +32,6 @@
   }
   const closeSheet = () => history.back();
 
-  // Phone only: the video over the whole screen. Like a sheet, Back closes it.
-  let fullVideo = $state(false);
-  function openFullVideo() {
-    history.pushState({ fullVideo: true }, "");
-    fullVideo = true;
-  }
 
   /** Phone only: pick up a link shared to the app (YouTube's Share) and show it in Links & Downloads. */
   async function checkShared() {
@@ -116,7 +111,7 @@
   }
 </script>
 
-<svelte:window {onkeydown} onpopstate={() => ((sheet = null), (fullVideo = false))} />
+<svelte:window {onkeydown} onpopstate={() => ((sheet = null), (player.fullVideo = false))} />
 <!-- A share from another app brings this app to the front. -->
 <svelte:document onvisibilitychange={() => isMobile && document.visibilityState === "visible" && void checkShared()} />
 
@@ -124,12 +119,13 @@
 <!-- Hidden on a phone too: the player's audio and video live inside it. -->
 <FullLayout hidden={session.mode === "mini" || isMobile} onabout={() => (aboutOpen = true)} onmini={toMini} />
 {#if isMobile}
-  <MiniPlayer onabout={() => (aboutOpen = true)} onmodule={openSheet} onfullscreen={openFullVideo} />
+  <MiniPlayer onabout={() => (aboutOpen = true)} onmodule={openSheet} onfullscreen={() => player.openFullVideo()} />
   {#if sheet}<MobileSheet name={sheet} onclose={closeSheet} />{/if}
-  {#if fullVideo}<VideoFullscreen onclose={() => history.back()} />{/if}
 {:else if session.mode === "mini"}
   <MiniPlayer onabout={() => (aboutOpen = true)} onfull={toFull} />
 {/if}
+<!-- The video over the whole screen (phone and desktop); Back or Esc closes it. -->
+{#if player.fullVideo}<VideoFullscreen onclose={() => history.back()} />{/if}
 
 {#if aboutOpen}
   <Modal title="STAR PLAYER" onclose={() => (aboutOpen = false)}>

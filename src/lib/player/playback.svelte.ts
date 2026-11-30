@@ -52,8 +52,17 @@ class Player {
    * (moving the YouTube frame restarts it); Player lays it over this spot instead.
    */
   videoSlot = $state<HTMLElement | null>(null);
-  /** Phone only: the whole-screen spot the video moves to while it is shown full screen (see VideoFullscreen). */
+  /** The whole-screen spot the video moves to while it is shown full screen (see VideoFullscreen). */
   fullSlot = $state<HTMLElement | null>(null);
+  /** The video is shown full screen (MainWindow shows VideoFullscreen while this is on). */
+  fullVideo = $state(false);
+
+  /** Show the video full screen. It takes a history entry, so the phone's Back button (or Esc) closes it. */
+  openFullVideo() {
+    if (this.fullVideo) return;
+    history.pushState({ fullVideo: true }, "");
+    this.fullVideo = true;
+  }
   /** The YouTube channel of the song playing, when it is a YouTube video. */
   channel = $state<string | null>(null);
 

@@ -108,7 +108,17 @@
   onkeydown={(e) => e.key === "Escape" && end(false)}
 />
 
-<div class={["fixed flex flex-col", hidden ? "top-0 left-[-10000px] invisible h-[820px] w-[1280px]" : "inset-0", drag && "select-none", hidden && (player.videoSlot || player.fullSlot) && "z-40"]} inert={hidden}>
+<div
+  class={[
+    "fixed flex flex-col",
+    hidden ? "top-0 left-[-10000px] invisible h-[820px] w-[1280px]" : "inset-0",
+    drag && "select-none",
+    hidden && (player.videoSlot || player.fullSlot) && "z-40",
+    // Video full screen on Windows: only the video shows (it sets itself visible), above VideoFullscreen's backdrop.
+    !hidden && player.fullSlot && "invisible z-40",
+  ]}
+  inert={hidden}
+>
   <TitleBar {onabout} onmode={onmini} modeLabel="MINI">
     <!-- "panelmenu" is a hook: a press outside it closes the menu. -->
     <span class="panelmenu relative">
