@@ -4,6 +4,7 @@
   import { hub } from "$lib/core/hub.svelte";
   import Modal from "$lib/ui/Modal.svelte";
   import { parseLink, playlistUrl } from "./providers";
+  import { sharedLink } from "./shared.svelte";
 
   type Playlist = { title: string; entries: { id: string; title: string }[] };
 
@@ -14,6 +15,17 @@
   let confirm = $state<{ playlist: Playlist; kind: JobKind } | null>(null);
 
   const action = "btn disabled:cursor-default disabled:opacity-50";
+
+  let root: HTMLDivElement;
+
+  // A link shared from YouTube's Share menu lands in the link box, ready for PLAY or SAVE. On a phone the
+  // Full layout stays mounted but hidden (it holds the player), with a link box of its own that must not take it.
+  $effect(() => {
+    if (!sharedLink.text || root.closest("[inert]")) return;
+    text = sharedLink.text;
+    sharedLink.text = "";
+    succeed("Link received. Tap PLAY, SAVE AUDIO or SAVE VIDEO.");
+  });
 
   const fail = (msg: string) => (status = { ok: false, msg });
   const succeed = (msg: string) => (status = { ok: true, msg });
@@ -94,7 +106,7 @@
   }
 </script>
 
-<div class="flex flex-col gap-1.5">
+<div class="flex flex-col gap-1.5" bind:this={root}>
   <div
     class={["sunken flex h-[72px] flex-col items-center justify-center gap-1.5 border-4 border-dashed text-center", hot ? "border-magenta bg-panel" : "border-cyan"]}
     role="region"

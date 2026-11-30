@@ -151,21 +151,60 @@ pub async fn set_playback_handler(app: tauri::AppHandle, on_event: tauri::ipc::C
     Ok(())
 }
 
-/// Tell the phone what is playing, so the notification and the keep-alive service follow it. No title means nothing is.
+/// Tell the phone what is playing, so the notification and the keep-alive service follow it. `state` is
+/// passed on to Kotlin as it is (playing, title, artist, art, position, duration, color; see phoneBridge.svelte.ts).
+/// No title means nothing is playing.
 #[tauri::command]
-pub async fn playback_state(app: tauri::AppHandle, playing: bool, title: Option<String>) -> Result<(), String> {
+pub async fn playback_state(app: tauri::AppHandle, state: serde_json::Value) -> Result<(), String> {
     #[cfg(target_os = "android")]
     {
         let native = app.state::<Native>();
         native
             .0
-            .run_mobile_plugin_async::<serde_json::Value>("playbackState", serde_json::json!({ "playing": playing, "title": title }))
+            .run_mobile_plugin_async::<serde_json::Value>("playbackState", state)
             .await
             .map_err(|e| e.to_string())?;
     }
     #[cfg(not(target_os = "android"))]
-    let _ = (app, playing, title);
+    let _ = (app, state);
     Ok(())
+}
+
+/// A video shown full screen. On the phone: hide the status and navigation bars, keep the screen on, and turn the
+/// screen sideways when `landscape` is set. On Windows: make the window full screen (the page shows only the video).
+/// `on: false` puts all of that back.
+#[tauri::command]
+pub async fn set_fullscreen(app: tauri::AppHandle, window: tauri::Window, on: bool, landscape: bool) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        let native = app.state::<Native>();
+        native
+            .0
+            .run_mobile_plugin_async::<serde_json::Value>("setFullscreen", serde_json::json!({ "on": on, "landscape": landscape }))
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "android")]
+    let _ = window;
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, landscape);
+        window.set_fullscreen(on).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Ask for "All files access", so songs outside the Library can be changed too (tags, names, deleting). Opens
+/// Android's settings page for it and replies whether it is on afterwards. Always true on Windows.
+#[tauri::command]
+pub async fn request_all_files(app: tauri::AppHandle) -> Result<bool, String> {
+    #[cfg(target_os = "android")]
+    return ask(&app, "requestAllFiles").await;
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok(true)
+    }
 }
 
 /// Can the app see the music on the phone? Always true on Windows.
@@ -189,5 +228,62 @@ pub async fn request_storage(app: tauri::AppHandle) -> Result<bool, String> {
     {
         let _ = app;
         Ok(true)
+    }
+}
+
+/// A link shared to Star Tunes from another app's share menu (YouTube's "Share"), if one is waiting.
+/// Each share is handed over once. Always nothing on Windows.
+#[tauri::command]
+pub async fn take_shared_text(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    #[cfg(target_os = "android")]
+    {
+        #[derive(serde::Deserialize)]
+        struct Shared {
+            text: Option<String>,
+        }
+        let native = app.state::<Native>();
+        let shared: Shared = native.0.run_mobile_plugin_async("takeShared", ()).await.map_err(|e| e.to_string())?;
+        Ok(shared.text)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok(None)
+    }
+}
+
+/// Phone only: a video file's sound as a file of its own, made once and kept in the app's cache. Android
+/// pauses anything with a picture once the app is hidden, so a video's sound can only keep playing in the
+/// background from a file with no picture in it (see `#split` in playback.svelte.ts). Not needed on Windows.
+#[tauri::command]
+pub async fn audio_only(app: tauri::AppHandle, path: String) -> Result<String, String> {
+    #[cfg(target_os = "android")]
+    {
+        let video = std::path::Path::new(&path);
+        let modified = std::fs::metadata(video).and_then(|m| m.modified()).ok();
+        let stem = crate::paths::app_data(&app)?.join("audio-only").join(crate::tags::cache_stem(video, modified));
+        // Made before: Kotlin picks .m4a or .webm to match the sound inside, so look for either.
+        for ext in ["m4a", "webm"] {
+            let made = stem.with_extension(ext);
+            if made.is_file() {
+                return Ok(made.to_string_lossy().into_owned());
+            }
+        }
+        #[derive(serde::Deserialize)]
+        struct Made {
+            path: String,
+        }
+        let native = app.state::<Native>();
+        let made: Made = native
+            .0
+            .run_mobile_plugin_async("extractAudio", serde_json::json!({ "input": path, "output": stem.to_string_lossy() }))
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(made.path)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, path);
+        Err("Only needed on a phone.".to_string())
     }
 }

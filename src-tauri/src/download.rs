@@ -13,6 +13,7 @@ use tauri::AppHandle;
 
 use crate::names::{free_stem, sanitize_name};
 use crate::paths::library_path;
+use crate::titles::{name_song, SongName, VideoInfo};
 #[cfg(target_os = "android")]
 use crate::native::run_ytdlp;
 #[cfg(windows)]
@@ -31,10 +32,12 @@ pub enum Kind {
 #[serde(tag = "event", content = "data", rename_all = "camelCase")]
 pub enum DownloadEvent {
     Title { title: String },
+    /// The clean name it will be saved under, as soon as it's known (see titles.rs).
+    Named { name: SongName },
     Progress { percent: f32 },
     Processing,
     /// `thumbnail` is the .jpg saved next to the file, when there is one.
-    Done { path: String, thumbnail: Option<String> },
+    Done { path: String, thumbnail: Option<String>, name: Option<SongName> },
 }
 
 /// A scratch folder for one download, inside the library so moving out of it is instant.
@@ -65,13 +68,13 @@ fn move_file(from: &Path, to: &Path) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// Move a finished download, and its thumbnail, into `dir` under a clean name. Returns the new path.
-/// A clash with an existing song gets a number ("Song (2)"), so nothing is ever overwritten or skipped.
-fn publish(media: &Path, dir: &Path) -> Result<PathBuf, String> {
-    let stem = media
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .ok_or("The downloaded file has no name.")?;
+/// Move a finished download, and its thumbnail, into `dir` under a clean name (`stem`, else the file's own).
+/// Returns the new path. A clash with an existing song gets a number ("Song (2)"), so nothing is ever overwritten.
+fn publish(media: &Path, dir: &Path, stem: Option<&str>) -> Result<PathBuf, String> {
+    let stem = match stem {
+        Some(stem) => sanitize_name(stem),
+        None => media.file_stem().map(|s| s.to_string_lossy().into_owned()).ok_or("The downloaded file has no name.")?,
+    };
     let ext = media.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
     let thumb = media.with_extension("jpg");
     let has_thumb = ext != "jpg" && thumb.exists();
@@ -154,6 +157,9 @@ fn download_args(kind: Kind, staging: &Path, url: &str) -> Vec<String> {
         "download:PROG|%(progress._percent_str)s",
         "--print",
         "before_dl:TITLE|%(title)s",
+        // What the name is made from: the title and channel, and YouTube's own song data when it has some.
+        "--print",
+        "before_dl:INFO|%(.{title,channel,uploader,track,artist,creator,album,release_year})j",
         "--print",
         "after_move:DONE|%(filepath)s",
         "--embed-metadata",
@@ -192,6 +198,8 @@ fn download_args(kind: Kind, staging: &Path, url: &str) -> Vec<String> {
 struct Reported {
     done_path: Option<String>,
     processing_sent: bool,
+    /// Working out the clean name, alongside the download (asking Jev takes a moment).
+    naming: Option<std::thread::JoinHandle<SongName>>,
 }
 
 fn run_download(app: &AppHandle, url: &str, kind: Kind, folder: Option<&str>, on_event: &Channel<DownloadEvent>) -> Result<(), String> {
@@ -220,6 +228,14 @@ fn run_download(app: &AppHandle, url: &str, kind: Kind, folder: Option<&str>, on
                         let _ = on_event.send(DownloadEvent::Processing);
                     }
                 }
+            } else if let Some(json) = line.strip_prefix("INFO|") {
+                let info: VideoInfo = serde_json::from_str(json).unwrap_or_default();
+                let on_event = on_event.clone();
+                reported.lock().unwrap().naming = Some(std::thread::spawn(move || {
+                    let name = name_song(&info, crate::jev::ask);
+                    let _ = on_event.send(DownloadEvent::Named { name: name.clone() });
+                    name
+                }));
             } else if let Some(path) = line.strip_prefix("DONE|") {
                 reported.lock().unwrap().done_path = Some(path.to_string());
             }
@@ -227,16 +243,24 @@ fn run_download(app: &AppHandle, url: &str, kind: Kind, folder: Option<&str>, on
     };
     run_ytdlp(app, download_args(kind, &staging.0, url), on_line)?;
 
-    let downloaded = reported
-        .lock()
-        .unwrap()
-        .done_path
-        .take()
-        .ok_or("The download finished, but yt-dlp didn't report the saved file.")?;
-    let path = publish(Path::new(&downloaded), &library)?.to_string_lossy().into_owned();
-    let thumb = Path::new(&path).with_extension("jpg");
+    let (downloaded, naming) = {
+        let mut state = reported.lock().unwrap();
+        (state.done_path.take(), state.naming.take())
+    };
+    let downloaded = downloaded.ok_or("The download finished, but yt-dlp didn't report the saved file.")?;
+    // Without a name (yt-dlp didn't say what the video is) the file keeps the video's title.
+    let name = naming.and_then(|n| n.join().ok()).filter(|n| !n.title.trim().is_empty());
+    let published = publish(Path::new(&downloaded), &library, name.as_ref().map(SongName::file_stem).as_deref())?;
+    if let Some(name) = &name {
+        // The tags hold the clean name too, so lists that read tags agree with the file name.
+        if let Err(e) = crate::tags::write_name(&published, name) {
+            eprintln!("Couldn't tag {}: {e}", published.display());
+        }
+    }
+    let path = published.to_string_lossy().into_owned();
+    let thumb = published.with_extension("jpg");
     let thumbnail = thumb.exists().then(|| thumb.to_string_lossy().into_owned());
-    let _ = on_event.send(DownloadEvent::Done { path, thumbnail });
+    let _ = on_event.send(DownloadEvent::Done { path, thumbnail, name });
     Ok(())
 }
 
@@ -354,21 +378,21 @@ mod tests {
             s
         };
         let first = stage("a", b"one", true);
-        let p1 = publish(&first.0.join("Mr. Brightside.mp3"), &library.0).unwrap();
+        let p1 = publish(&first.0.join("Mr. Brightside.mp3"), &library.0, None).unwrap();
         assert_eq!(p1.file_name().unwrap(), "Mr. Brightside.mp3"); // no ID in the name
         assert!(library.0.join("Mr. Brightside.jpg").exists());
         assert!(!first.0.join("Mr. Brightside.mp3").exists()); // it was moved, not copied
 
         // a different song with the same title: both kept, the new one numbered, thumbnails paired
         let second = stage("b", b"two", true);
-        let p2 = publish(&second.0.join("Mr. Brightside.mp3"), &library.0).unwrap();
+        let p2 = publish(&second.0.join("Mr. Brightside.mp3"), &library.0, None).unwrap();
         assert_eq!(p2.file_name().unwrap(), "Mr. Brightside (2).mp3");
         assert!(library.0.join("Mr. Brightside (2).jpg").exists());
         assert_eq!(std::fs::read(&p1).unwrap(), b"one"); // the first one is untouched
 
         // no thumbnail is fine too
         let third = stage("c", b"three", false);
-        let p3 = publish(&third.0.join("Mr. Brightside.mp3"), &library.0).unwrap();
+        let p3 = publish(&third.0.join("Mr. Brightside.mp3"), &library.0, Some("Mr. Brightside")).unwrap();
         assert_eq!(p3.file_name().unwrap(), "Mr. Brightside (3).mp3");
         assert!(!library.0.join("Mr. Brightside (3).jpg").exists());
     }

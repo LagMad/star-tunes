@@ -17,6 +17,19 @@ export function titleFromFile(fileName: string): string {
   return fileName.replace(/\.[^.]+$/, "").replace(/ \[[\w-]{11}\]$/, "");
 }
 
+/**
+ * A title without the artist it already names: songs are saved as "Artist - Title", and the artist has its own line.
+ * "Sam Smith - Lay Me Down" by Sam Smith shows as "Lay Me Down" (so does "Lay Me Down - Sam Smith").
+ */
+export function withoutArtist(title: string, artist: string | null | undefined): string {
+  if (!artist) return title;
+  const a = artist.toLowerCase();
+  const lower = title.toLowerCase();
+  if (lower.startsWith(`${a} - `) && title.length > a.length + 3) return title.slice(a.length + 3);
+  if (lower.endsWith(` - ${a}`) && title.length > a.length + 3) return title.slice(0, -(a.length + 3));
+  return title;
+}
+
 const AUDIO_EXTS = new Set(["mp3", "flac", "ogg", "opus", "m4a", "aac", "wav", "weba"]);
 const VIDEO_EXTS = new Set(["mp4", "webm", "m4v"]);
 

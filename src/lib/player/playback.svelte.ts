@@ -1,4 +1,5 @@
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { isMobile } from "$lib/core/platform";
 import type { Track } from "./media";
 import { YouTubeEngine, YT_ENDED, YT_PAUSED, YT_PLAYING } from "./youtube";
 
@@ -46,12 +47,30 @@ class Player {
   repeat = $state<Repeat>("off");
   /** Show the song's picture as a spinning vinyl record that can be scrubbed by hand (offline songs only). */
   vinyl = $state(false);
+  /**
+   * Phone only: the spot on the iPod screen where the video should appear. The video itself never moves
+   * (moving the YouTube frame restarts it); Player lays it over this spot instead.
+   */
+  videoSlot = $state<HTMLElement | null>(null);
+  /** Phone only: the whole-screen spot the video moves to while it is shown full screen (see VideoFullscreen). */
+  fullSlot = $state<HTMLElement | null>(null);
+  /** The YouTube channel of the song playing, when it is a YouTube video. */
+  channel = $state<string | null>(null);
 
   // A <video> element plays audio files too, so one element serves every local file.
   #audio: HTMLVideoElement | null = null;
   #host: HTMLElement | null = null;
   #ytWrap: HTMLElement | null = null;
   #yt: YouTubeEngine | null = null;
+  /**
+   * Phone only. Android pauses anything that has a picture the moment the app is hidden (screen off, another
+   * app in front), even a video file played only for its sound, and lets only files with no picture carry on.
+   * So on a phone a video file's sound track is copied once into a file of its own (`audio_only`), this
+   * element plays that copy, and the <video> element only shows the picture, muted and kept in step. Leaving
+   * the app then pauses just the silent picture: the music never stops.
+   */
+  #bg: HTMLAudioElement | null = null;
+  #split = false;
   #poll: ReturnType<typeof setInterval> | null = null;
 
   /** False until the current track has actually been handed to a player (true after a restore). */
@@ -139,16 +158,20 @@ class Player {
       a.hidden = true;
       a.style.cssText = "width:100%;height:100%;background:#000;object-fit:contain";
       a.volume = this.volume;
-      // Ignore events from the local element while a YouTube track is the current one.
-      a.addEventListener("timeupdate", () => !this.isYouTube && (this.time = a.currentTime));
+      // Ignore events from the local element while a YouTube track is the current one, or while it only
+      // shows the picture of a video whose sound comes from the sound-only element (see `#bg`).
+      const mine = () => !this.isYouTube && !this.#split;
+      a.addEventListener("timeupdate", () => mine() && (this.time = a.currentTime));
       a.addEventListener("durationchange", () => !this.isYouTube && (this.duration = Number.isFinite(a.duration) ? a.duration : 0));
       a.addEventListener("play", () => {
-        if (this.isYouTube) return;
+        if (!mine()) return;
         this.playing = true;
         void this.#ctx?.resume();
       });
-      a.addEventListener("pause", () => !this.isYouTube && (this.playing = false));
-      a.addEventListener("ended", () => !this.isYouTube && this.#onEnded());
+      a.addEventListener("pause", () => mine() && (this.playing = false));
+      a.addEventListener("ended", () => mine() && this.#onEnded());
+      // Hidden: the silent picture stops (Android would stop it anyway). Back on screen: it catches up with the sound.
+      document.addEventListener("visibilitychange", () => this.#syncPicture());
       a.addEventListener("loadeddata", () => {
         if (this.isYouTube) return;
         if (a.crossOrigin) this.#cors = "ok";
@@ -175,6 +198,108 @@ class Player {
       this.#audio = a;
     }
     return this.#audio;
+  }
+
+  /** The sound-only element that plays a video file's sound on a phone (see `#bg`). */
+  get #sound(): HTMLAudioElement {
+    if (!this.#bg) {
+      const b = new Audio();
+      b.addEventListener("timeupdate", () => {
+        if (!this.#split) return;
+        this.time = b.currentTime;
+        this.#syncPicture();
+      });
+      b.addEventListener("play", () => {
+        if (!this.#split) return;
+        this.playing = true;
+        void this.#ctx?.resume();
+        this.#syncPicture();
+      });
+      b.addEventListener("pause", () => {
+        if (!this.#split) return;
+        this.playing = false;
+        this.#syncPicture();
+      });
+      b.addEventListener("playing", () => this.#connectSound());
+      b.addEventListener("ended", () => this.#split && this.#onEnded());
+      b.addEventListener("error", () => this.#split && (this.error = `Can't play ${this.current?.title ?? "this file"}`));
+      this.#bg = b;
+    }
+    return this.#bg;
+  }
+
+  /** The element whose sound is heard, and whose clock counts, for the local song. */
+  get #local(): HTMLMediaElement {
+    return this.#split ? this.#sound : this.audio;
+  }
+
+  /**
+   * Keep the silent picture with the sound: playing while the sound plays and the app is on screen (Android
+   * pauses it when hidden anyway), and moved back in line whenever the two drift apart.
+   */
+  #syncPicture() {
+    if (!this.#split) return;
+    const sound = this.#sound;
+    const picture = this.audio;
+    if (sound.paused || document.visibilityState === "hidden") {
+      if (!picture.paused) picture.pause();
+      return;
+    }
+    if (Math.abs(picture.currentTime - sound.currentTime) > 0.3) picture.currentTime = sound.currentTime;
+    if (picture.paused) void picture.play().catch(() => {});
+  }
+
+  /**
+   * Phone only: once the video's sound-only copy is ready, hand the sound over to it. The copy starts at the
+   * video's spot, and only once it is really playing does the video go quiet, so there is no gap to hear.
+   */
+  #startSplit(copy: string, videoPath: string) {
+    if (this.#split || this.current?.path !== videoPath) return;
+    const sound = this.#sound;
+    const picture = this.audio;
+    const url = convertFileSrc(copy);
+    // With CORS the spectrum can listen to it, as for the video itself. Should the copy fail to load that way, the
+    // sound never moves over and the video just carries on as it is.
+    if (this.#soundSource || this.#cors !== "blocked") sound.crossOrigin = "anonymous";
+    else sound.removeAttribute("crossorigin");
+    sound.src = url;
+    sound.volume = this.volume;
+    sound.addEventListener(
+      "canplay",
+      () => {
+        // A different song may have started meanwhile.
+        if (this.#split || this.current?.path !== videoPath || sound.src !== url) return;
+        sound.currentTime = picture.currentTime;
+        if (picture.paused) {
+          this.#split = true;
+          picture.muted = true;
+          return;
+        }
+        sound.addEventListener(
+          "playing",
+          () => {
+            if (this.current?.path !== videoPath || sound.src !== url) return;
+            this.#split = true;
+            picture.muted = true;
+            this.#syncPicture();
+          },
+          { once: true },
+        );
+        void sound.play().catch(() => {});
+      },
+      { once: true },
+    );
+  }
+
+  /** Back to one element for everything: the sound-only one lets go of its song. */
+  #endSplit() {
+    if (!this.#split) return;
+    this.#split = false;
+    const sound = this.#sound;
+    sound.pause();
+    sound.removeAttribute("src");
+    sound.load();
+    this.audio.muted = false;
   }
 
   /** The Player window gives us the element the YouTube iframe lives in. */
@@ -224,8 +349,23 @@ class Player {
       this.#ctx = ctx;
       this.#analyser = analyser;
       this.#bins = new Uint8Array(analyser.frequencyBinCount);
+      this.#connectSound(); // a video's sound-only copy may already be playing
     } catch {
       // The spectrum is a bonus; playback must never depend on it.
+    }
+  }
+
+  #soundSource: MediaElementAudioSourceNode | null = null;
+  /** Phone only: the sound-only element (see `#bg`) feeds the spectrum too, so a video's bars move. */
+  #connectSound() {
+    const b = this.#bg;
+    if (this.#soundSource || !this.#ctx || !this.#analyser || !b?.crossOrigin) return;
+    try {
+      // From now on its sound goes through the audio graph, like the main element's (an element can only join once).
+      this.#soundSource = this.#ctx.createMediaElementSource(b);
+      this.#soundSource.connect(this.#analyser);
+    } catch {
+      // No bars for it then; the sound itself is unaffected.
     }
   }
 
@@ -282,6 +422,14 @@ class Player {
         { once: true },
       );
       this.audio.src = convertFileSrc(this.current.path);
+      if (this.#split) {
+        // The video's sound comes back from the video until the renamed file's sound-only copy is ready.
+        const videoPath = this.current.path;
+        this.#endSplit();
+        void invoke<string>("audio_only", { path: videoPath })
+          .then((copy) => this.#startSplit(copy, videoPath))
+          .catch(() => {});
+      }
     }
   }
 
@@ -357,11 +505,13 @@ class Player {
     this.index = index;
     this.#loaded = true;
     this.error = "";
+    this.channel = null;
     this.time = 0;
     this.duration = 0;
 
     if (this.#ytWrap) this.#ytWrap.hidden = !track.videoId;
     this.audio.hidden = !track.video;
+    this.#endSplit();
 
     if (track.videoId) {
       const id = track.videoId;
@@ -382,14 +532,22 @@ class Player {
       this.audio.poster = track.video && track.thumb ? convertFileSrc(track.thumb) : "";
       this.audio.src = convertFileSrc(track.path);
       this.#playLocal();
+      if (isMobile && track.video) {
+        // Starts as a normal video; the sound moves to its sound-only copy as soon as that is ready (see `#bg`).
+        const videoPath = track.path;
+        void invoke<string>("audio_only", { path: videoPath })
+          .then((copy) => this.#startSplit(copy, videoPath))
+          .catch((e: unknown) => console.warn("No background sound for this video:", e));
+      }
     }
   }
 
   /** Start the local file. Browsers can refuse to start sound nobody clicked for; say so instead of staying silent. */
   #playLocal() {
-    this.audio.play().catch((e: unknown) => {
+    this.#local.play().catch((e: unknown) => {
       if (e instanceof DOMException && e.name === "NotAllowedError") this.error = "Press play to start.";
     });
+    this.#syncPicture();
   }
 
   #startPolling() {
@@ -401,6 +559,7 @@ class Player {
       this.time = snap.time;
       this.duration = snap.duration;
       if (snap.title && track.title !== snap.title) track.title = snap.title;
+      this.channel = snap.author || null;
     }, 250);
   }
 
@@ -413,6 +572,7 @@ class Player {
 
   /** Stop everything and forget the loaded media (used when the playing file is deleted). */
   #stopAll() {
+    this.#endSplit();
     this.audio.pause();
     this.audio.removeAttribute("src");
     this.audio.load();
@@ -432,10 +592,10 @@ class Player {
     if (this.isYouTube) {
       if (this.playing) this.#yt?.pause();
       else this.#yt?.play();
-    } else if (this.audio.paused) {
+    } else if (this.#local.paused) {
       this.#playLocal();
     } else {
-      this.audio.pause();
+      this.#local.pause();
     }
   }
 
@@ -490,11 +650,15 @@ class Player {
     else this.seek(0);
   }
 
-  seek(seconds: number) {
+  /** Jump to `seconds`. `final` is false while the seek bar is still being dragged (YouTube then skips buffering). */
+  seek(seconds: number, final = true) {
     if (!this.current) return;
     this.time = seconds;
-    if (this.isYouTube) this.#yt?.seek(seconds);
-    else this.audio.currentTime = seconds;
+    if (this.isYouTube) this.#yt?.seek(seconds, final);
+    else {
+      this.#local.currentTime = seconds;
+      if (this.#split) this.audio.currentTime = seconds; // the picture too, even while paused
+    }
   }
 
   seekBy(delta: number) {
@@ -504,6 +668,7 @@ class Player {
   setVolume(v: number) {
     this.volume = Math.min(Math.max(v, 0), 1);
     this.audio.volume = this.volume;
+    if (this.#bg) this.#bg.volume = this.volume;
     this.#yt?.setVolume(this.volume);
   }
 

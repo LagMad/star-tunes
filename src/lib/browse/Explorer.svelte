@@ -1,4 +1,5 @@
 ﻿<script lang="ts">
+  import LinkText from "$lib/ui/LinkText.svelte";
   import { convertFileSrc, invoke } from "@tauri-apps/api/core";
   import { onMount, tick, untrack } from "svelte";
   import ContextMenu, { type MenuItem } from "$lib/ui/ContextMenu.svelte";
@@ -11,7 +12,12 @@
   import PlaylistPicker from "$lib/library/PlaylistPicker.svelte";
   import SongLabel from "$lib/library/SongLabel.svelte";
   import ViewPicker from "$lib/library/ViewPicker.svelte";
-  import { showsPicture } from "$lib/library/listView";
+  import FixNames from "$lib/library/FixNames.svelte";
+  import AllFilesButton from "$lib/library/AllFilesButton.svelte";
+  import { needsAllFiles } from "$lib/library/allFiles";
+  import SongEditor from "$lib/library/SongEditor.svelte";
+  import { PREVIEW_MIN } from "$lib/core/theme";
+  import { formatLength, showsPicture } from "$lib/library/listView";
 
   type Entry = { name: string; path: string; is_dir: boolean; size: number; ext: string; modified: number };
   type Row = Entry & { thumb?: string };
@@ -43,6 +49,35 @@
   let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
   let dialog = $state<Dialog | null>(null);
   let renamingPath = $state<string | null>(null);
+  // The preview's width: the saved setting, or the edge being dragged right now.
+  let dragWidth = $state<number | null>(null);
+  const previewWidth = $derived(dragWidth ?? hub.settings.previewWidth);
+  let bodyEl: HTMLDivElement;
+  function resizePreview(e: PointerEvent) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const handle = e.currentTarget as HTMLElement;
+    handle.setPointerCapture(e.pointerId);
+    const startX = e.clientX;
+    const startW = previewWidth;
+    // The list keeps at least 220px; the places column is 130px.
+    const max = Math.max(PREVIEW_MIN, bodyEl.getBoundingClientRect().width - 130 - 220);
+    const move = (ev: PointerEvent) => (dragWidth = Math.round(Math.min(max, Math.max(PREVIEW_MIN, startW + startX - ev.clientX))));
+    const done = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", done);
+      handle.removeEventListener("pointercancel", done);
+      if (dragWidth !== null) void hub.run("setSettings", { previewWidth: dragWidth }).finally(() => (dragWidth = null));
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", done);
+    handle.addEventListener("pointercancel", done);
+  }
+
+  // The songs in this folder, while their names are being fixed (see FixNames).
+  let fixing = $state<string[] | null>(null);
+  let editingSong = $state<string | null>(null); // the song whose details are open in SongEditor
+  const songPaths = $derived(entries.filter((e) => !e.is_dir && isMedia(e.ext)).map((e) => e.path));
   let renameValue = $state("");
   let newFolderName = $state("");
   let customIcons = $state<Record<string, string>>({}); // item path (lowercase) -> icon image
@@ -68,7 +103,70 @@
   });
 
   const sel = $derived(rows[selected]);
-  const previewPath = $derived(sel && !sel.is_dir ? (isImage(sel.ext) ? sel.path : sel.thumb) : undefined);
+
+  // Everything the selected song's file says about itself, for the preview pane (Windows only: a phone has none).
+  type Details = {
+    title: string | null;
+    artist: string | null;
+    album: string | null;
+    album_artist: string | null;
+    genre: string | null;
+    year: number | null;
+    track: number | null;
+    track_total: number | null;
+    disc: number | null;
+    disc_total: number | null;
+    comment: string | null;
+    duration: number;
+    bitrate: number | null;
+    sample_rate: number | null;
+    bit_depth: number | null;
+    channels: number | null;
+    art: string | null;
+  };
+  let details = $state<Details | null>(null);
+  // A path, not the row itself, so reloading the folder doesn't read the same song again.
+  const songPath = $derived(sel && !sel.is_dir && isMedia(sel.ext) ? sel.path : null);
+  $effect(() => {
+    const p = songPath;
+    details = null;
+    if (!p || isMobile) return;
+    let stale = false;
+    invoke<Details>("song_details", { path: p })
+      .then((d) => !stale && (details = d))
+      .catch(() => {});
+    return () => (stale = true);
+  });
+
+  const previewPath = $derived(sel && !sel.is_dir ? (isImage(sel.ext) ? sel.path : (sel.thumb ?? details?.art ?? undefined)) : undefined);
+
+  /** The preview's lines, as label and value; anything the file doesn't say is left out. */
+  const facts = $derived.by<[string, string][]>(() => {
+    if (!sel || sel.ext === "drive") return [];
+    const d = details;
+    const of = (n: number | null, total: number | null) => (n ? (total ? `${n} of ${total}` : String(n)) : "");
+    const channels = d?.channels === 1 ? "Mono" : d?.channels === 2 ? "Stereo" : d?.channels ? `${d.channels}` : "";
+    const lines: [string, string][] = [
+      ["Title", d?.title ?? ""],
+      ["Artist", d?.artist ?? ""],
+      ["Album", d?.album ?? ""],
+      ["Album artist", d?.album_artist ?? ""],
+      ["Genre", d?.genre ?? ""],
+      ["Year", d?.year ? String(d.year) : ""],
+      ["Track", of(d?.track ?? null, d?.track_total ?? null)],
+      ["Disc", of(d?.disc ?? null, d?.disc_total ?? null)],
+      ["Length", d?.duration ? formatLength(d.duration) : ""],
+      ["Type", kindLabel(sel)],
+      ["Bitrate", d?.bitrate ? `${d.bitrate} kbps` : ""],
+      ["Sample rate", d?.sample_rate ? `${(d.sample_rate / 1000).toFixed(1)} kHz` : ""],
+      ["Bit depth", d?.bit_depth ? `${d.bit_depth}-bit` : ""],
+      ["Channels", channels],
+      ["Size", sel.is_dir ? "" : formatSize(sel.size)],
+      ["Modified", sel.modified ? new Date(sel.modified * 1000).toLocaleString() : ""],
+      ["Comment", d?.comment ?? ""],
+    ];
+    return lines.filter(([, v]) => v);
+  });
 
   // "C:\Users\me" -> [{label:"C:", path:"C:\"}, {label:"Users", path:"C:\Users"}, ...]
   const crumbs = $derived.by(() => {
@@ -295,6 +393,12 @@
         : []),
       { separator: true },
       { label: "Rename", action: () => startRename(r) },
+      ...(media
+        ? [
+            { label: "Edit details...", action: () => (editingSong = r.path) },
+            { label: "Fix name...", action: () => (fixing = [r.path]) },
+          ]
+        : []),
       { label: "Delete", danger: true, action: () => (dialog = { kind: "delete", row: r }) },
       { separator: true },
       ...(!r.is_dir && isImage(r.ext) ? [{ label: "Set as background", action: () => hub.run("setSettings", { background: r.path }) }] : []),
@@ -379,6 +483,9 @@
     <button class={["btn", tool, isMobile && "px-3 py-1.5"]} onclick={up} disabled={path === ""} aria-label="Up one folder">&lt;</button>
     <button class={["btn", tool, isMobile && "px-3 py-1.5"]} onclick={() => go(path)} disabled={path === ""} aria-label="Refresh">R</button>
     <ViewPicker />
+    {#if !pick && songPaths.length > 0}
+      <button class={["btn", tool, isMobile && "px-3 py-1.5"]} onclick={() => (fixing = songPaths)} title="Clean up the song names in this folder">FIX</button>
+    {/if}
     <div class="sunken flex flex-1 items-center overflow-hidden px-1 py-0.5 whitespace-nowrap">
       {#if isMobile}
         <span class="min-w-0 flex-1 truncate px-0.5">{folderName}</span>
@@ -392,7 +499,7 @@
     </div>
   </div>
 
-  <div class="flex min-h-0 flex-1 gap-1">
+  <div class="flex min-h-0 flex-1 gap-1" bind:this={bodyEl}>
     {#if !isMobile}
       <nav class="sunken flex w-[130px] flex-col gap-0.5 overflow-auto p-1">
         <button class={place} onclick={() => go("")}><Icon name="this_computer" size={16} /> This PC</button>
@@ -419,7 +526,7 @@
         </div>
       {/if}
       {#if error}
-        <p class="m-0 mb-1.5 p-3 text-magenta">Can't open this folder.<br />{error}</p>
+        <p class="m-0 mb-1.5 p-3 text-magenta">Can't open this folder.<br /><LinkText text={error} /></p>
       {:else if loading}
         <p class="m-0 mb-1.5 p-3 text-dim">Loading...</p>
       {:else if rows.length === 0}
@@ -472,7 +579,20 @@
       {/each}
     </div>
 
-    <aside class={["sunken w-[190px] flex-none flex-col gap-1.5 overflow-y-auto p-1.5", isMobile ? "hidden" : "flex"]} aria-label="Preview">
+    {#if !isMobile}
+      <!-- Drag the preview's edge to make it wider or narrower. -->
+      <div
+        class="group -mx-1 flex w-2 flex-none cursor-col-resize justify-center"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize the preview"
+        title="Drag to resize the preview"
+        onpointerdown={resizePreview}
+      >
+        <div class={["w-0.5", dragWidth !== null ? "bg-cyan" : "group-hover:bg-cyan"]}></div>
+      </div>
+    {/if}
+    <aside class={["sunken flex-none flex-col gap-1.5 overflow-y-auto p-1.5", isMobile ? "hidden" : "flex"]} style="width:{previewWidth}px" aria-label="Preview">
       {#if previewPath}
         {#key `${previewPath}${thumbVersion}`}
           <img class="block aspect-video w-full object-cover [image-rendering:auto]" src="{convertFileSrc(previewPath)}?v={thumbVersion}" alt="Preview of {sel?.name}" draggable="false" />
@@ -482,7 +602,13 @@
       {/if}
       {#if sel && sel.ext !== "drive"}
         <div class="text-sm [word-break:break-word]">{sel.name}</div>
-        {#if !sel.is_dir}<div class="text-sm text-dim">{formatSize(sel.size)}</div>{/if}
+        <table class="w-full border-collapse text-sm">
+          <tbody>
+            {#each facts as [name, text] (name)}
+              <tr><th class={label}>{name}</th><td class="px-0 py-0.5 [word-break:break-word]"><LinkText {text} /></td></tr>
+            {/each}
+          </tbody>
+        </table>
       {/if}
     </aside>
   </div>
@@ -498,11 +624,35 @@
   <PlaylistPicker tracks={adding} onclose={() => (adding = null)} />
 {/if}
 
+{#if editingSong}
+  <SongEditor
+    path={editingSong}
+    onclose={(saved) => {
+      editingSong = null;
+      if (saved) void go(path, saved);
+    }}
+  />
+{/if}
+
+{#if fixing}
+  <FixNames
+    paths={fixing}
+    onclose={(changed) => {
+      fixing = null;
+      if (changed) void go(path);
+    }}
+  />
+{/if}
+
 {#if dialog?.kind === "delete"}
   {@const row = dialog.row}
   <Modal title="Delete" onclose={() => (dialog = null)}>
-    <p class="m-0 mb-1.5">Move "{row.name}" to the Recycle Bin?{row.is_dir ? " Everything inside it goes too." : ""}{row.thumb ? " Its thumbnail goes with it." : ""}</p>
-    <p class="m-0 mb-1.5 text-sm text-dim">You can restore it from the Recycle Bin.</p>
+    <p class="m-0 mb-1.5">{isMobile ? `Delete "${row.name}"?` : `Move "${row.name}" to the Recycle Bin?`}{row.is_dir ? " Everything inside it goes too." : ""}{row.thumb ? " Its thumbnail goes with it." : ""}</p>
+    {#if isMobile}
+      <p class="m-0 mb-1.5 text-sm text-magenta">A phone has no Recycle Bin: this can't be undone.</p>
+    {:else}
+      <p class="m-0 mb-1.5 text-sm text-dim">You can restore it from the Recycle Bin.</p>
+    {/if}
     {#snippet buttons()}
       <button class="btn" onclick={() => (dialog = null)}>CANCEL</button>
       <button class="btn text-magenta" onclick={() => confirmDelete(row)}>DELETE</button>
@@ -544,7 +694,8 @@
   </Modal>
 {:else if dialog?.kind === "error"}
   <Modal title="Something went wrong" onclose={() => (dialog = null)}>
-    <p class="m-0 mb-1.5 text-magenta">{dialog.message}</p>
+    <p class="m-0 mb-1.5 text-magenta"><LinkText text={dialog.message} /></p>
+    {#if needsAllFiles(dialog.message)}<AllFilesButton />{/if}
     {#snippet buttons()}
       <button class="btn" onclick={() => (dialog = null)}>OK</button>
     {/snippet}

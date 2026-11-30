@@ -5,11 +5,13 @@
   import { hub, startHost } from "$lib/core/hub.svelte";
   import { registerHostCommands } from "$lib/core/hostCommands";
   import MiniPlayer from "$lib/player/MiniPlayer.svelte";
+  import VideoFullscreen from "$lib/player/VideoFullscreen.svelte";
   import Modal from "$lib/ui/Modal.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { isMobile } from "$lib/core/platform";
   import MobileSheet from "./MobileSheet.svelte";
   import { startPhoneBridge } from "$lib/player/phoneBridge.svelte";
+  import { linkFromShare, sharedLink } from "$lib/library/shared.svelte";
   import type { ModuleName } from "./modules";
   import { applyMode } from "./mode";
   import { session } from "$lib/core/session.svelte";
@@ -29,6 +31,22 @@
   }
   const closeSheet = () => history.back();
 
+  // Phone only: the video over the whole screen. Like a sheet, Back closes it.
+  let fullVideo = $state(false);
+  function openFullVideo() {
+    history.pushState({ fullVideo: true }, "");
+    fullVideo = true;
+  }
+
+  /** Phone only: pick up a link shared to the app (YouTube's Share) and show it in Links & Downloads. */
+  async function checkShared() {
+    const text = await invoke<string | null>("take_shared_text").catch(() => null);
+    if (!text) return;
+    sharedLink.text = linkFromShare(text);
+    if (sheet === null) openSheet("dropper");
+    else sheet = "dropper"; // already on a page: swap it, keeping the one Back entry
+  }
+
   onMount(() => {
     let stopHost: (() => void) | undefined;
     const stopPhone = startPhoneBridge();
@@ -41,7 +59,7 @@
         console.error("Pop-out windows won't be able to reach the player", e);
       }
       await session.load();
-      if (isMobile) return; // no window modes or pop-outs to set up
+      if (isMobile) return void checkShared(); // no window modes or pop-outs to set up; maybe opened by a share
       // "Start in" overrides the mode the app was closed in.
       if (settings.data.startMode !== "last") session.mode = settings.data.startMode;
       try {
@@ -98,14 +116,17 @@
   }
 </script>
 
-<svelte:window {onkeydown} onpopstate={() => (sheet = null)} />
+<svelte:window {onkeydown} onpopstate={() => ((sheet = null), (fullVideo = false))} />
+<!-- A share from another app brings this app to the front. -->
+<svelte:document onvisibilitychange={() => isMobile && document.visibilityState === "visible" && void checkShared()} />
 
 <Sky />
 <!-- Hidden on a phone too: the player's audio and video live inside it. -->
 <FullLayout hidden={session.mode === "mini" || isMobile} onabout={() => (aboutOpen = true)} onmini={toMini} />
 {#if isMobile}
-  <MiniPlayer onabout={() => (aboutOpen = true)} onmodule={openSheet} />
+  <MiniPlayer onabout={() => (aboutOpen = true)} onmodule={openSheet} onfullscreen={openFullVideo} />
   {#if sheet}<MobileSheet name={sheet} onclose={closeSheet} />{/if}
+  {#if fullVideo}<VideoFullscreen onclose={() => history.back()} />{/if}
 {:else if session.mode === "mini"}
   <MiniPlayer onabout={() => (aboutOpen = true)} onfull={toFull} />
 {/if}

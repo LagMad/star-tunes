@@ -10,7 +10,8 @@ interface YTPlayer {
   setVolume(volume: number): void;
   getCurrentTime(): number;
   getDuration(): number;
-  getVideoData(): { title: string };
+  /** `author` is the channel's name (not in the documented API, so it may be missing). */
+  getVideoData(): { title: string; author?: string };
 }
 
 interface YTNamespace {
@@ -116,17 +117,19 @@ export class YouTubeEngine {
   stop() {
     this.#player?.stopVideo();
   }
-  seek(seconds: number) {
-    this.#player?.seekTo(seconds, true);
+  /** `allowSeekAhead` false (mid-drag) jumps within what's loaded, without asking YouTube for more yet. */
+  seek(seconds: number, allowSeekAhead = true) {
+    this.#player?.seekTo(seconds, allowSeekAhead);
   }
   /** `volume` is 0..1. */
   setVolume(volume: number) {
     this.#player?.setVolume(Math.round(volume * 100));
   }
 
-  snapshot(): { time: number; duration: number; title: string } | null {
+  snapshot(): { time: number; duration: number; title: string; author: string } | null {
     const p = this.#player;
     if (!p) return null;
-    return { time: p.getCurrentTime() || 0, duration: p.getDuration() || 0, title: p.getVideoData()?.title ?? "" };
+    const data = p.getVideoData();
+    return { time: p.getCurrentTime() || 0, duration: p.getDuration() || 0, title: data?.title ?? "", author: data?.author ?? "" };
   }
 }

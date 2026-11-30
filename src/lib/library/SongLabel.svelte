@@ -4,6 +4,7 @@
   import { isMobile } from "$lib/core/platform";
   import { formatLength, showsArtist, showsLength, showsPicture, type ListView } from "./listView";
   import { songInfo, whenVisible } from "./songInfo.svelte";
+  import { withoutArtist } from "$lib/player/media";
 
   // The inside of a song row in Browse, All Songs and Playlists: picture, title, artist and length, as the
   // list view asks. Anything the caller doesn't know yet is read from the file once the row is on screen.
@@ -50,6 +51,8 @@
   $effect(() => {
     if (onScreen && needsFile && path) songInfo.want(path);
   });
+  // With the artist on its own line, the title doesn't repeat it ("Sam Smith - Lay Me Down" shows as "Lay Me Down").
+  const shownTitle = $derived(showsArtist(view) ? withoutArtist(title, who) : title);
   const sub = $derived(
     [showsArtist(view) ? (who ?? (artist === undefined && !info ? "" : "Unknown artist")) : "", showsLength(view) && length ? formatLength(length) : ""].filter(Boolean).join(" · "),
   );
@@ -66,7 +69,7 @@
     </span>
   {/if}
   <span class="flex min-w-0 flex-1 flex-col">
-    <span class="truncate">{title}</span>
+    <span class="truncate" title={title}>{shownTitle}</span>
     {#if sub}<span class="truncate text-sm opacity-70">{sub}</span>{/if}
   </span>
 </span>

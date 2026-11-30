@@ -4,6 +4,8 @@
 
     <!-- Browse the music, videos and pictures on the phone. Android 13 split the one old permission in three. -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <!-- "All files access": asked for only when changing a song outside the Library (tags, renaming, deleting). -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
@@ -33,6 +35,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
                 <!-- AndroidTV support -->
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+            <!-- Show Star Tunes in the share menu of YouTube (and any app that shares a link as text). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
 

@@ -15,7 +15,17 @@
   });
 </script>
 
-{#if showing === "vinyl"}
+{#if showing === "video" && !mini}
+  <!-- Phone only: the video is drawn over this spot (see Player.svelte); taps fall through it to this button. -->
+  <div class="sunken relative aspect-video w-full flex-none overflow-hidden" {@attach (node) => ((player.videoSlot = node), () => (player.videoSlot = null))}>
+    <button
+      class="absolute inset-0 cursor-pointer border-none bg-transparent p-0"
+      title="Switch to {nextName}"
+      aria-label="Switch the picture to {nextName}"
+      onclick={() => player.cycleView()}
+    ></button>
+  </div>
+{:else if showing === "vinyl"}
   <div class="sunken relative flex aspect-video w-full flex-none items-center justify-center overflow-hidden"><Vinyl {src} allowVideo={!mini} /></div>
 {:else if showing === "picture" && (src || placeholder)}
   <div class="sunken relative flex aspect-video w-full flex-none items-center justify-center overflow-hidden">

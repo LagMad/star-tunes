@@ -38,7 +38,12 @@ export interface SettingsData {
   openOnStartup: boolean;
   /** What song rows in Browse, All Songs and Playlists show. */
   listView: ListView;
+  /** Width of Browse's preview pane, in pixels (dragged by its edge). */
+  previewWidth: number;
 }
+
+/** The narrowest the Browse preview can be dragged. */
+export const PREVIEW_MIN = 150;
 
 export const defaultSettings = (): SettingsData => ({
   colors: {},
@@ -49,6 +54,7 @@ export const defaultSettings = (): SettingsData => ({
   runInBackground: false,
   openOnStartup: false,
   listView: "full",
+  previewWidth: 190,
 });
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -69,6 +75,7 @@ export function normalizeSettings(value: unknown): SettingsData {
   if (typeof v.runInBackground === "boolean") out.runInBackground = v.runInBackground;
   if (typeof v.openOnStartup === "boolean") out.openOnStartup = v.openOnStartup;
   if (isListView(v.listView)) out.listView = v.listView;
+  if (typeof v.previewWidth === "number" && v.previewWidth >= PREVIEW_MIN && v.previewWidth <= 2000) out.previewWidth = Math.round(v.previewWidth);
   return out;
 }
 

@@ -53,6 +53,11 @@ export function registerHostCommands() {
   handlers.queueDownloads = (items, kind, folder) => downloads.add(items, kind, folder);
   handlers.clearFinished = () => downloads.clearFinished();
   handlers.cancelJob = (id) => downloads.cancel(id);
+  handlers.retitleJob = async (id, title, artist) => {
+    const { from, to } = await downloads.retitle(id, title, artist);
+    player.renamePath(from, to);
+    playlists.renamePath(from, to);
+  };
   handlers.updateYtdlp = () => downloads.updateYtdlp();
   handlers.setFolder = (path) => {
     session.folder = path;

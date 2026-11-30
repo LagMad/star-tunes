@@ -1,5 +1,7 @@
 <script lang="ts">
   import { convertFileSrc } from "@tauri-apps/api/core";
+  import { nowInfo } from "./nowInfo.svelte";
+  import { MediaQuery } from "svelte/reactivity";
   import Artwork from "./Artwork.svelte";
   import { dock } from "$lib/windows/dock.svelte";
   import Icon from "$lib/ui/Icon.svelte";
@@ -14,9 +16,22 @@
   import VolumeBar from "./VolumeBar.svelte";
 
   // On a phone there are no pop-out windows: `onmodule` opens the module full-screen instead, and there is no Full mode.
-  let { onabout, onfull, onmodule }: { onabout: () => void; onfull?: () => void; onmodule?: (name: ModuleName) => void } = $props();
+  // `onfullscreen` (phone only) shows the video over the whole screen.
+  let {
+    onabout,
+    onfull,
+    onmodule,
+    onfullscreen,
+  }: { onabout: () => void; onfull?: () => void; onmodule?: (name: ModuleName) => void; onfullscreen?: () => void } = $props();
 
   let menuOpen = $state(false);
+
+  // A phone held sideways: the screen goes on the left and the wheel on the right, as there is no room for both stacked.
+  const landscape = new MediaQuery("orientation: landscape");
+  const wide = $derived(isMobile && landscape.current);
+
+  // Title, artist, album and the source line, shared with Now Playing.
+  const info = nowInfo();
 
   // The look every click-wheel button shares; each one adds its own place on the wheel.
   const key = "absolute cursor-pointer border-none bg-transparent p-0 text-[12px] hover:text-lime";
@@ -52,11 +67,11 @@
 <div class="fixed inset-0 flex flex-col">
   <TitleBar compact modeLabel="FULL" {onabout} onmode={onfull} />
 
-  <div class="flex min-h-0 flex-1 flex-col gap-2 p-2">
+  <div class={["flex min-h-0 flex-1 gap-2 p-2", wide ? "flex-row" : "flex-col"]}>
     <!-- Each line keeps its full height; the screen clips instead of squashing. -->
-    <div class="sunken flex min-h-0 flex-1 flex-col gap-[5px] overflow-hidden p-1.5 *:shrink-0">
+    <div class={["sunken flex min-h-0 flex-1 gap-[5px] overflow-hidden p-1.5 *:shrink-0", wide ? "flex-row" : "flex-col"]}>
       {#if menuOpen}
-        <div class="flex flex-col gap-[3px]">
+        <div class={["flex flex-col gap-[3px]", wide && "flex-1 overflow-y-auto"]}>
           <div class="mb-1 text-sm text-magenta">MODULES</div>
           {#each availableModules(isMobile) as name}
             <button
@@ -73,34 +88,49 @@
           {/if}
         </div>
       {:else}
-        <Artwork src={art} placeholder mini />
-        <!-- Problems and loading show on the label line, so the screen never grows taller. -->
-        {#if player.error}
-          <div class="truncate text-sm text-magenta" title={player.error}>{player.error}</div>
-        {:else if player.loading}
-          <div class="truncate text-sm text-dim">Loading...</div>
-        {:else}
-          <div class="truncate text-sm text-magenta">{player.current ? (player.isYouTube ? "YOUTUBE" : "LOCAL FILE") : "NOTHING PLAYING"}</div>
-        {/if}
-        <!-- Always two lines tall, so the layout doesn't jump between short and long titles. -->
-        <div class="line-clamp-2 min-h-[2.6em] leading-[1.3] text-cyan [word-break:break-word]">{player.current?.title ?? "Open Browse to pick a song"}</div>
-        <SeekBar />
-        <Spectrum compact />
-        <!-- Repeat and volume share one line, the volume bar taking the rest of it. -->
-        <div class="flex items-center gap-2 text-sm text-dim">
-          <button
-            class={["flex border-none bg-transparent p-0 text-sm", player.repeat !== "off" ? "text-lime" : "text-dim"]}
-            onclick={() => player.cycleRepeat()}
-            aria-label="Repeat: {player.repeat}"
-            title={player.repeat === "all" ? "Repeating the whole queue" : player.repeat === "one" ? "Repeating this song" : "Repeat is off"}
-          >
-            <RepeatIcon mode={player.repeat} size={18} />
-          </button>
-          <VolumeBar class="min-w-0 flex-1" />
+        <!-- Sideways this column sits beside the queue; upright it adds nothing (its lines go straight into the screen). -->
+        <div class={["*:shrink-0", wide ? "flex w-[46%] flex-col gap-[5px] overflow-y-auto" : "contents"]}>
+          <Artwork src={art} placeholder mini={!isMobile} />
+          <!-- Problems and loading show on the label line, so the screen never grows taller. -->
+          {#if player.error}
+            <div class="truncate text-sm text-magenta" title={player.error}>{player.error}</div>
+          {:else if player.loading}
+            <div class="truncate text-sm text-dim">Loading...</div>
+          {:else}
+            <div class="flex gap-2 text-sm text-magenta">
+              <span class="min-w-0 flex-1 truncate">{info.source}</span>
+              {#if player.queue.length > 1}<span class="text-dim">{player.index + 1}/{player.queue.length}</span>{/if}
+              {#if onfullscreen && player.videoVisible}
+                <button class="-my-1 border-none bg-transparent px-1 py-1 text-sm text-lime" onclick={onfullscreen} aria-label="Show the video full screen">[FULL]</button>
+              {/if}
+            </div>
+          {/if}
+          <!-- Always two lines tall, so the layout doesn't jump between short and long titles. -->
+          <!-- The biggest line on a phone (the desktop iPod has a fixed height, so it stays small there). -->
+          <div class={["line-clamp-2 min-h-[2.6em] leading-[1.3] text-cyan [word-break:break-word]", isMobile && "text-[20px]"]}>{info.title ?? "Open Browse to pick a song"}</div>
+          {#if isMobile}
+            <!-- The desktop iPod has a fixed height, so only the phone has room for these. -->
+            <div class="truncate text-fg">{info.artist ?? (player.current ? "Unknown artist" : "")}&nbsp;</div>
+            {#if info.album}<div class="truncate text-sm text-dim">{info.album}</div>{/if}
+          {/if}
+          <SeekBar />
+          <Spectrum compact />
+          <!-- Repeat and volume share one line, the volume bar taking the rest of it. -->
+          <div class="flex items-center gap-2 text-sm text-dim">
+            <button
+              class={["flex border-none bg-transparent p-0 text-sm", player.repeat !== "off" ? "text-lime" : "text-dim"]}
+              onclick={() => player.cycleRepeat()}
+              aria-label="Repeat: {player.repeat}"
+              title={player.repeat === "all" ? "Repeating the whole queue" : player.repeat === "one" ? "Repeating this song" : "Repeat is off"}
+            >
+              <RepeatIcon mode={player.repeat} size={18} />
+            </button>
+            <VolumeBar class="min-w-0 flex-1" />
+          </div>
         </div>
         {#if isMobile}
-          <!-- A phone's screen is taller than the iPod's, so the queue fills the room below the volume. -->
-          <div class="mt-1 flex min-h-0 flex-1 flex-col">
+          <!-- A phone's screen is taller than the iPod's, so the queue fills the room below the volume (beside it, sideways). -->
+          <div class={["flex min-h-0 flex-1 flex-col", !wide && "mt-1"]}>
             <Queue />
           </div>
         {/if}

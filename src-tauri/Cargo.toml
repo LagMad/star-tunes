@@ -23,6 +23,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Reads artist, length and cover pictures from song files (pure Rust, so it builds for the phone too).
 lofty = "0.25.5"
+# Asks Jev (TypeSafe) to settle song names (see jev.rs). Blocking HTTP with Rust TLS, so it builds for the phone too.
+ureq = { version = "2", features = ["json"] }
+# Opens links in the default browser (Windows) or the browser app (phone).
+tauri-plugin-opener = "2.7"
 
 # Windows-only: the Recycle Bin, and the start-with-Windows entry (neither exists on a phone).
 [target.'cfg(windows)'.dependencies]

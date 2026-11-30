@@ -42,6 +42,8 @@ export interface Commands {
   queueDownloads: [items: { videoId: string; title: string }[], kind: JobKind, folder?: string];
   clearFinished: [];
   cancelJob: [id: number];
+  /** Rename a finished download (its file and tags). */
+  retitleJob: [id: number, title: string, artist: string | null];
   updateYtdlp: [];
   setFolder: [path: string];
   shortcut: [action: Action];

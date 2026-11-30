@@ -7,6 +7,7 @@
   import { hub } from "$lib/core/hub.svelte";
   import Panel from "$lib/ui/Panel.svelte";
   import Player from "$lib/player/Player.svelte";
+  import { player } from "$lib/player/playback.svelte";
   import Queue from "$lib/player/Queue.svelte";
   import { session } from "$lib/core/session.svelte";
   import Settings from "$lib/settings/Settings.svelte";
@@ -107,7 +108,7 @@
   onkeydown={(e) => e.key === "Escape" && end(false)}
 />
 
-<div class={["fixed flex flex-col", hidden ? "top-0 left-[-10000px] invisible h-[820px] w-[1280px]" : "inset-0", drag && "select-none"]} inert={hidden}>
+<div class={["fixed flex flex-col", hidden ? "top-0 left-[-10000px] invisible h-[820px] w-[1280px]" : "inset-0", drag && "select-none", hidden && (player.videoSlot || player.fullSlot) && "z-40"]} inert={hidden}>
   <TitleBar {onabout} onmode={onmini} modeLabel="MINI">
     <!-- "panelmenu" is a hook: a press outside it closes the menu. -->
     <span class="panelmenu relative">

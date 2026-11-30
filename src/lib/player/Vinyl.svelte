@@ -25,6 +25,7 @@
   let lastPointerAngle = 0;
   let startX = 0;
   let startY = 0;
+  let slack = 4; // how far the pointer may wander and still count as a click: more for a finger than a mouse
   let downAt = 0;
   let lastMoveAt = 0;
   let velocity = 0; // how fast the hand is turning the record, in degrees per second
@@ -45,6 +46,7 @@
     downAt = lastMoveAt = performance.now();
     startX = e.clientX;
     startY = e.clientY;
+    slack = e.pointerType === "touch" ? 14 : 4;
     lastPointerAngle = pointerAngle(e);
     wasPlaying = player.playing;
     velocity = 0;
@@ -55,7 +57,7 @@
   function move(e: PointerEvent) {
     if (!grabbing) return;
     if (!held) {
-      if (Math.hypot(e.clientX - startX, e.clientY - startY) < 4) return; // still just a click
+      if (Math.hypot(e.clientX - startX, e.clientY - startY) < slack) return; // still just a click
       held = true;
       if (wasPlaying) player.toggle(); // holding the record stops the song while you scrub
     }

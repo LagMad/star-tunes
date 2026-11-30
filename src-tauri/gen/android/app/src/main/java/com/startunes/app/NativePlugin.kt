@@ -2,11 +2,27 @@ package com.startunes.app
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.net.Uri
+import android.os.Environment
+import android.provider.Settings
+import androidx.activity.result.ActivityResult
+import app.tauri.annotation.ActivityCallback
+import android.webkit.WebView
 import android.content.pm.PackageManager
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMuxer
 import android.media.MediaScannerConnection
 import android.os.Build
 import android.provider.MediaStore
+import android.view.WindowManager
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.Permission
@@ -21,6 +37,7 @@ import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import java.io.File
+import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -31,6 +48,14 @@ private val AUDIO_EXTENSIONS = setOf("mp3", "flac", "ogg", "opus", "m4a", "aac",
 class PlaybackStateArgs {
   var playing: Boolean = false
   var title: String? = null
+  var artist: String? = null
+  /** A picture file on the phone, or a web address. */
+  var art: String? = null
+  /** Seconds. */
+  var position: Double = 0.0
+  var duration: Double = 0.0
+  /** "#rrggbb", the theme's title-bar color. */
+  var color: String? = null
 }
 
 @InvokeArg
@@ -41,6 +66,21 @@ class PlaybackHandlerArgs {
 @InvokeArg
 class SongsArgs {
   var fullScan: Boolean = false
+}
+
+@InvokeArg
+class FullscreenArgs {
+  var on: Boolean = false
+  /** Turn the screen sideways (a wide video). */
+  var landscape: Boolean = true
+}
+
+@InvokeArg
+class AudioOnlyArgs {
+  /** The video file. */
+  lateinit var input: String
+  /** Where to write the sound, without an extension: it gets .m4a or .webm to match what is inside. */
+  lateinit var output: String
 }
 
 @InvokeArg
@@ -77,6 +117,38 @@ class NativePlugin(private val activity: Activity) : Plugin(activity) {
 
   private fun reply(invoke: Invoke) = invoke.resolve(JSObject().put("granted", storageGranted()))
 
+  // ---- Sharing: a link shared to Star Tunes from YouTube's (or any app's) share menu ----
+
+  /** The shared text not yet picked up by the web page. */
+  @Volatile private var shared: String? = null
+
+  /** Keep the text of a "share" intent, and mark the intent used so turning the phone doesn't share it again. */
+  private fun keepShared(intent: Intent?) {
+    if (intent?.action != Intent.ACTION_SEND) return
+    intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }?.let { shared = it }
+    intent.action = null
+  }
+
+  /** The app was opened by the share: the intent that started it. */
+  override fun load(webView: WebView) {
+    super.load(webView)
+    keepShared(activity.intent)
+  }
+
+  /** The app was already running: Android hands the share to the open activity (it is singleTask). */
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    keepShared(intent)
+  }
+
+  /** The web page asks for a shared link whenever it comes to the front; each share is handed over once. */
+  @Command
+  fun takeShared(invoke: Invoke) {
+    val text = shared
+    shared = null
+    invoke.resolve(JSObject().put("text", text))
+  }
+
   @Command
   fun storageStatus(invoke: Invoke) = reply(invoke)
 
@@ -88,6 +160,24 @@ class NativePlugin(private val activity: Activity) : Plugin(activity) {
 
   @PermissionCallback
   fun storageAnswered(invoke: Invoke) = reply(invoke)
+
+  // ---- Changing songs outside the Library ----
+
+  /** Android lets an app change only its own files, unless it has "All files access" (granted in Settings). */
+  private fun allFilesGranted() = Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
+
+  /** Open Android's "All files access" page for this app; replies whether it's on once the person comes back. */
+  @Command
+  fun requestAllFiles(invoke: Invoke) {
+    if (allFilesGranted()) return invoke.resolve(JSObject().put("granted", true))
+    val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${activity.packageName}"))
+    startActivityForResult(invoke, intent, "allFilesAnswered")
+  }
+
+  @ActivityCallback
+  fun allFilesAnswered(invoke: Invoke, result: ActivityResult) {
+    invoke.resolve(JSObject().put("granted", allFilesGranted()))
+  }
 
   // ---- All songs: Android's own index of the music on the phone ----
 
@@ -204,6 +294,86 @@ class NativePlugin(private val activity: Activity) : Plugin(activity) {
     }.start()
   }
 
+  // ---- Full-screen video ----
+
+  /** Hide the status and navigation bars (a swipe from the edge shows them for a moment), keep the screen on, maybe turn sideways. */
+  @Command
+  fun setFullscreen(invoke: Invoke) {
+    val args = invoke.parseArgs(FullscreenArgs::class.java)
+    activity.runOnUiThread {
+      val window = activity.window
+      val bars = WindowCompat.getInsetsController(window, window.decorView)
+      if (args.on) {
+        bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        bars.hide(WindowInsetsCompat.Type.systemBars())
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // Either way round, following how the phone is held.
+        if (args.landscape) activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+      } else {
+        bars.show(WindowInsetsCompat.Type.systemBars())
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+      }
+      invoke.resolve()
+    }
+  }
+
+  // ---- Background sound for video files ----
+
+  /**
+   * Copy a video file's sound track into a file of its own, as it is (no re-encoding, so it takes a moment).
+   * Android pauses anything that has a picture once the app is hidden, even when only its sound is used,
+   * so a video's sound can only carry on in the background from a file with no picture in it.
+   * Replies with the new file's path.
+   */
+  @Command
+  fun extractAudio(invoke: Invoke) {
+    val args = invoke.parseArgs(AudioOnlyArgs::class.java)
+    Thread {
+      val extractor = MediaExtractor()
+      var muxer: MediaMuxer? = null
+      try {
+        extractor.setDataSource(args.input)
+        val track = (0 until extractor.trackCount).firstOrNull {
+          extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+        } ?: throw Exception("This video has no sound.")
+        val format = extractor.getTrackFormat(track)
+        // Opus and Vorbis only fit in WebM; everything else (AAC, from YouTube's mp4) goes in an .m4a.
+        val webm = format.getString(MediaFormat.KEY_MIME) in setOf(MediaFormat.MIMETYPE_AUDIO_OPUS, MediaFormat.MIMETYPE_AUDIO_VORBIS)
+        val finalFile = File(args.output + if (webm) ".webm" else ".m4a")
+        val tmp = File(args.output + ".part")
+        finalFile.parentFile?.mkdirs()
+        muxer = MediaMuxer(tmp.path, if (webm) MediaMuxer.OutputFormat.MUXER_OUTPUT_WEBM else MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        val out = muxer.addTrack(format)
+        muxer.start()
+        extractor.selectTrack(track)
+        val size = if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE) else 1 shl 20
+        val buffer = ByteBuffer.allocate(maxOf(size, 64 * 1024))
+        val info = MediaCodec.BufferInfo()
+        while (true) {
+          val read = extractor.readSampleData(buffer, 0)
+          if (read < 0) break
+          val key = if (extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+          info.set(0, read, extractor.sampleTime, key)
+          muxer.writeSampleData(out, buffer, info)
+          extractor.advance()
+        }
+        muxer.stop()
+        muxer.release()
+        muxer = null
+        // Renamed only when complete, so a half-written file is never played.
+        if (!tmp.renameTo(finalFile)) throw Exception("Couldn't save the video's sound.")
+        invoke.resolve(JSObject().put("path", finalFile.path))
+      } catch (e: Exception) {
+        runCatching { muxer?.release() }
+        File(args.output + ".part").delete()
+        invoke.reject(e.message ?: "Couldn't read the video's sound.")
+      } finally {
+        extractor.release()
+      }
+    }.start()
+  }
+
   // ---- Playback: the notification and the service that keeps the app alive ----
 
   /** The notification only shows with this permission (Android 13 and newer), so ask once, when music first plays. */
@@ -230,6 +400,12 @@ class NativePlugin(private val activity: Activity) : Plugin(activity) {
     } else {
       Playback.title = args.title!!
       Playback.playing = args.playing
+      Playback.artist = args.artist
+      Playback.art = args.art
+      Playback.positionMs = (args.position * 1000).toLong()
+      Playback.positionAt = android.os.SystemClock.elapsedRealtime()
+      Playback.durationMs = (args.duration * 1000).toLong()
+      args.color?.let { runCatching { Playback.color = android.graphics.Color.parseColor(it) } }
       PlaybackService.update(activity)
     }
     invoke.resolve()

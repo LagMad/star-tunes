@@ -173,7 +173,7 @@ pub async fn rename_path(app: AppHandle, path: String, new_name: String, sibling
         if new.exists() && !same_file {
             return Err(format!("\"{name}\" already exists here."));
         }
-        std::fs::rename(&old, &new).map_err(|e| e.to_string())?;
+        std::fs::rename(&old, &new).map_err(|e| crate::tags::change_error(&e))?;
 
         if let Some(thumb) = sibling.map(PathBuf::from).filter(|t| t.exists()) {
             let stem = Path::new(&name).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
@@ -195,7 +195,8 @@ pub async fn rename_path(app: AppHandle, path: String, new_name: String, sibling
     .map_err(|e| e.to_string())?
 }
 
-/// Move items to the Recycle Bin, so they can be restored from Windows.
+/// Move items to the Recycle Bin, so they can be restored from Windows. A phone has no Recycle Bin, so there they
+/// are deleted for good (the app's delete dialog says so first).
 #[tauri::command]
 pub async fn delete_paths(app: AppHandle, paths: Vec<String>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -203,12 +204,14 @@ pub async fn delete_paths(app: AppHandle, paths: Vec<String>) -> Result<(), Stri
         if items.iter().any(|p| p.parent().is_none()) {
             return Err("Drives can't be deleted.".to_string());
         }
-        // No Recycle Bin on Android, and deleting for good isn't acceptable without a way back.
-        if cfg!(not(windows)) {
-            return Err("Deleting isn't available on Android yet.".to_string());
-        }
         #[cfg(windows)]
         trash::delete_all(&items).map_err(|e| e.to_string())?;
+        #[cfg(not(windows))]
+        for item in &items {
+            let gone = if item.is_dir() { std::fs::remove_dir_all(item) } else { std::fs::remove_file(item) };
+            // Outside the Library, Android allows it only with "All files access".
+            gone.map_err(|e| crate::tags::change_error(&e))?;
+        }
 
         let mut icons = load_icons(&app);
         let before = icons.len();

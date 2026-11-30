@@ -1,6 +1,7 @@
 mod download;
 mod files;
 mod icons;
+mod jev;
 mod names;
 mod native;
 mod paths;
@@ -11,6 +12,7 @@ mod shell;
 #[path = "shell_mobile.rs"]
 mod shell;
 mod tags;
+mod titles;
 mod tools;
 #[cfg(test)]
 mod test_util;
@@ -22,6 +24,7 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None));
 
     builder
+        .plugin(tauri_plugin_opener::init())
         .plugin(native::init())
         .setup(|app| {
             #[cfg(not(windows))]
@@ -49,6 +52,8 @@ pub fn run() {
             icons::set_custom_icon,
             icons::clear_custom_icon,
             tags::read_tags,
+            tags::library_songs,
+            tags::song_details,
             tags::save_background,
             native::storage_status,
             native::request_storage,
@@ -56,6 +61,13 @@ pub fn run() {
             native::request_notifications,
             native::set_playback_handler,
             native::playback_state,
+            native::take_shared_text,
+            native::audio_only,
+            native::set_fullscreen,
+            native::request_all_files,
+            titles::suggest_names,
+            titles::retitle_song,
+            titles::edit_song,
             shell::close_app,
             shell::set_run_in_background,
             shell::set_open_on_startup

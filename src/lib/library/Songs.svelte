@@ -1,18 +1,25 @@
 <script lang="ts">
+  import LinkText from "$lib/ui/LinkText.svelte";
   import { invoke } from "@tauri-apps/api/core";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { hub } from "$lib/core/hub.svelte";
-  import type { Track } from "$lib/player/media";
+  import { isVideo, type Track } from "$lib/player/media";
   import ContextMenu, { type MenuItem } from "$lib/ui/ContextMenu.svelte";
   import MenuDots from "$lib/ui/MenuDots.svelte";
   import LetterRail from "./LetterRail.svelte";
   import { groupByLetter } from "./listView";
   import PlaylistPicker from "./PlaylistPicker.svelte";
+  import FixNames from "./FixNames.svelte";
+  import SongEditor from "./SongEditor.svelte";
+  import Modal from "$lib/ui/Modal.svelte";
+  import AllFilesButton from "$lib/library/AllFilesButton.svelte";
+  import { needsAllFiles } from "$lib/library/allFiles";
   import SongLabel from "./SongLabel.svelte";
   import ViewPicker from "./ViewPicker.svelte";
 
   // Phone only: every song on the phone, from Android's own index, wherever the file is.
-  type Song = { path: string; title: string; artist: string | null; duration: number };
+  // `thumb` (the .jpg next to it) only comes with songs from the Library.
+  type Song = { path: string; title: string; artist: string | null; duration: number; thumb?: string | null };
   type Songs = { songs: Song[]; asked: number };
 
   let songs = $state<Song[]>([]);
@@ -38,22 +45,51 @@
   let listEl: HTMLDivElement;
   let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
   let adding = $state<Track[] | null>(null);
+  // The song being edited, fixed or deleted from its menu.
+  let editingSong = $state<string | null>(null);
+  let fixing = $state<string[] | null>(null);
+  let deleting = $state<Song | null>(null);
+  let failure = $state("");
 
-  const toTrack = (s: Song): Track => ({ title: s.artist ? `${s.title} - ${s.artist}` : s.title, path: s.path, video: false });
+  const extOf = (path: string) => path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+  // A video file must say so: on a phone its sound is then played apart from the picture, so it keeps going in the background.
+  const toTrack = (s: Song): Track => ({
+    title: s.artist ? `${s.title} - ${s.artist}` : s.title,
+    path: s.path,
+    video: isVideo(extOf(s.path)),
+    thumb: s.thumb ?? undefined,
+  });
 
   function jump(letter: string) {
     listEl.querySelector(`[data-letter="${letter}"]`)?.scrollIntoView({ block: "start" });
   }
 
-  /** The same choices as a song's right-click menu in Browse, for what All Songs can do. */
+  /** The same choices as a song's menu in Browse, for what All Songs can do. */
   function menuFor(s: Song): MenuItem[] {
     return [
       { label: "Play", action: () => play(s) },
       { label: "Add to queue", action: () => void hub.run("enqueue", [toTrack(s)]) },
       { label: "Add to playlist...", action: () => (adding = [toTrack(s)]) },
       { separator: true },
+      { label: "Edit details...", action: () => (editingSong = s.path) },
+      { label: "Fix name...", action: () => (fixing = [s.path]) },
+      { label: "Delete", danger: true, action: () => (deleting = s) },
+      { separator: true },
       { label: "Copy path", action: () => void navigator.clipboard.writeText(s.path).catch(() => {}) },
     ];
+  }
+
+  /** Delete a song for good (a phone has no Recycle Bin), with its thumbnail. */
+  async function confirmDelete(s: Song) {
+    deleting = null;
+    const paths = s.thumb ? [s.path, s.thumb] : [s.path];
+    try {
+      await invoke("delete_paths", { paths });
+      await hub.run("removePaths", paths); // out of the queue and playlists too
+      songs = songs.filter((x) => x.path !== s.path);
+    } catch (e) {
+      failure = String(e);
+    }
   }
 
   /** Read the list. A full scan first asks Android to index files it hasn't seen, which takes longer. */
@@ -64,8 +100,10 @@
     try {
       allowed = await invoke<boolean>("storage_status");
       if (!allowed) return;
-      const result = await invoke<Songs>("list_songs", { fullScan });
-      songs = result.songs;
+      const [result, library] = await Promise.all([invoke<Songs>("list_songs", { fullScan }), invoke<Song[]>("library_songs").catch(() => [] as Song[])]);
+      // Downloads live in the app's own Library folder, which Android's song index never sees.
+      const indexed = new Set(result.songs.map((s) => s.path));
+      songs = [...result.songs, ...library.filter((s) => !indexed.has(s.path))];
       const added = songs.length - before;
       if (fullScan) message = `Full scan done: ${songs.length} songs, ${result.asked} file${result.asked === 1 ? "" : "s"} newly found.`;
       else if (before > 0) message = added > 0 ? `${added} new song${added === 1 ? "" : "s"} found.` : "No new songs.";
@@ -91,6 +129,15 @@
   const playAll = () => void hub.run("play", ordered.map(toTrack), 0);
 
   onMount(() => void load(false));
+
+  // A download that finishes while this page is open shows up without a rescan.
+  let seenDownloads = hub.doneCount;
+  $effect(() => {
+    const count = hub.doneCount;
+    if (count === seenDownloads) return;
+    seenDownloads = count;
+    untrack(() => void load(false));
+  });
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col gap-1">
@@ -108,7 +155,7 @@
     <button class="btn flex-1 py-2 disabled:cursor-default disabled:opacity-50" onclick={() => load(true)} disabled={busy}>FULL SCAN</button>
     <button class="btn flex-1 py-2 disabled:cursor-default disabled:opacity-50" onclick={playAll} disabled={busy || shown.length === 0}>PLAY ALL</button>
   </div>
-  {#if message}<div class="text-sm leading-[1.4] text-lime [word-break:break-word]">{message}</div>{/if}
+  {#if message}<div class="text-sm leading-[1.4] text-lime [word-break:break-word]"><LinkText text={message} /></div>{/if}
 
   <div class="flex min-h-0 flex-1 gap-0.5">
     <div class="sunken min-h-0 flex-1 overflow-y-auto" id="songlist" bind:this={listEl}>
@@ -123,15 +170,19 @@
         <p class="m-0 p-3 text-dim">{songs.length === 0 ? "No songs found. Try FULL SCAN." : "No song matches."}</p>
       {/if}
       {#each groups as g (g.letter)}
-        <div class="sticky top-0 z-1 border-b border-edge-dark bg-panel-2 px-1.5 py-0.5 text-sm text-magenta" data-letter={g.letter}>{g.letter}</div>
-        {#each g.items as s (s.path)}
-          <div class="flex items-center border-b border-edge-dark hover:bg-cyan hover:text-space" role="listitem" oncontextmenu={(e) => (e.preventDefault(), (menu = { x: e.clientX, y: e.clientY, items: menuFor(s) }))}>
-            <button class="flex min-w-0 flex-1 border-none bg-transparent px-1.5 py-2 text-left text-inherit" onclick={() => play(s)}>
-              <SongLabel title={s.title} view={hub.settings.listView} path={s.path} artist={s.artist} duration={s.duration} />
-            </button>
-            <MenuDots label={s.title} onmenu={(x, y) => (menu = { x, y, items: menuFor(s) })} />
-          </div>
-        {/each}
+        <!-- Each letter is its own section: its heading sticks only while its songs are on screen, and the A-Z strip
+             jumps to the section (a heading that is stuck at the top looks already visible, so jumping up to it did nothing). -->
+        <section data-letter={g.letter}>
+          <div class="sticky top-0 z-1 border-b border-edge-dark bg-panel-2 px-1.5 py-0.5 text-sm text-magenta">{g.letter}</div>
+          {#each g.items as s (s.path)}
+            <div class="flex items-center border-b border-edge-dark hover:bg-cyan hover:text-space" role="listitem" oncontextmenu={(e) => (e.preventDefault(), (menu = { x: e.clientX, y: e.clientY, items: menuFor(s) }))}>
+              <button class="flex min-w-0 flex-1 border-none bg-transparent px-1.5 py-2 text-left text-inherit" onclick={() => play(s)}>
+                <SongLabel title={s.title} view={hub.settings.listView} path={s.path} artist={s.artist} duration={s.duration} />
+              </button>
+              <MenuDots label={s.title} onmenu={(x, y) => (menu = { x, y, items: menuFor(s) })} />
+            </div>
+          {/each}
+        </section>
       {/each}
     </div>
     {#if groups.length > 1}<LetterRail {present} onjump={jump} />{/if}
@@ -145,4 +196,46 @@
 
 {#if adding}
   <PlaylistPicker tracks={adding} onclose={() => (adding = null)} />
+{/if}
+
+{#if editingSong}
+  <SongEditor
+    path={editingSong}
+    onclose={(saved) => {
+      editingSong = null;
+      if (saved) void load(false);
+    }}
+  />
+{/if}
+
+{#if fixing}
+  <FixNames
+    paths={fixing}
+    onclose={(changed) => {
+      fixing = null;
+      if (changed) void load(false);
+    }}
+  />
+{/if}
+
+{#if deleting}
+  {@const song = deleting}
+  <Modal title="Delete" onclose={() => (deleting = null)}>
+    <p class="m-0 mb-1.5">Delete "{song.title}"?{song.thumb ? " Its thumbnail goes with it." : ""}</p>
+    <p class="m-0 mb-1.5 text-sm text-magenta">A phone has no Recycle Bin: this can't be undone.</p>
+    {#snippet buttons()}
+      <button class="btn" onclick={() => (deleting = null)}>CANCEL</button>
+      <button class="btn text-magenta" onclick={() => confirmDelete(song)}>DELETE</button>
+    {/snippet}
+  </Modal>
+{/if}
+
+{#if failure}
+  <Modal title="Something went wrong" onclose={() => (failure = "")}>
+    <p class="m-0 mb-1.5 text-magenta"><LinkText text={failure} /></p>
+    {#if needsAllFiles(failure)}<AllFilesButton />{/if}
+    {#snippet buttons()}
+      <button class="btn" onclick={() => (failure = "")}>OK</button>
+    {/snippet}
+  </Modal>
 {/if}
