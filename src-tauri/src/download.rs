@@ -329,9 +329,77 @@ pub async fn playlist_info(app: AppHandle, url: String) -> Result<PlaylistInfo, 
     .map_err(|e| e.to_string())?
 }
 
+/// One video found by a YouTube search.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct SearchResult {
+    id: String,
+    title: String,
+    channel: Option<String>,
+    /// Length in seconds; none for a live stream.
+    duration: Option<u64>,
+}
+
+/// Read the JSON that `yt-dlp --flat-playlist -J ytsearchN:...` prints. Anything that isn't a video is dropped.
+fn parse_search(json: &str) -> Result<Vec<SearchResult>, String> {
+    let v: serde_json::Value = serde_json::from_str(json).map_err(|e| format!("Couldn't read the search results: {e}"))?;
+    let items = v["entries"].as_array().ok_or("YouTube didn't send any results.")?;
+    Ok(items
+        .iter()
+        .filter_map(|e| {
+            let id = e["id"].as_str().filter(|id| id.len() == 11)?;
+            let title = e["title"].as_str().filter(|t| !t.is_empty())?;
+            let channel = e["channel"].as_str().or(e["uploader"].as_str()).map(str::to_string);
+            Some(SearchResult { id: id.to_string(), title: title.to_string(), channel, duration: e["duration"].as_f64().map(|d| d as u64) })
+        })
+        .collect())
+}
+
+/// Search YouTube (through yt-dlp, so no key is needed) and return the top results. Nothing is downloaded.
+#[tauri::command]
+pub async fn search_youtube(app: AppHandle, query: String) -> Result<Vec<SearchResult>, String> {
+    let query: String = query.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(200).collect();
+    if query.is_empty() {
+        return Err("Type something to search for.".to_string());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        // After "--" the search can never be read as a yt-dlp option.
+        let args = ["--flat-playlist", "--no-warnings", "-J", "--"].iter().map(|a| a.to_string()).chain([format!("ytsearch10:{query}")]).collect();
+        let printed = run_ytdlp(&app, args, |_| {})?;
+        parse_search(&printed)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Parses a real search saved by `yt-dlp --flat-playlist -J "ytsearch10:..." > file`; `SEARCH_JSON` is its path.
+    #[test]
+    #[ignore = "needs a saved search"]
+    fn real_search_output_parses() {
+        let json = std::fs::read_to_string(std::env::var("SEARCH_JSON").unwrap()).unwrap();
+        let found = parse_search(&json).unwrap();
+        for r in &found {
+            println!("{} | {} | {:?} | {:?}", r.id, r.title, r.channel, r.duration);
+        }
+        assert_eq!(found.len(), 10);
+    }
+
+    #[test]
+    fn search_results_keep_videos_only() {
+        let json = r#"{"entries":[
+            {"id":"HaMq2nn5ac0","title":"Sam Smith - Lay Me Down","channel":"SAM SMITH","duration":250.0},
+            {"id":"UCabcdefghijklmnop","title":"A channel, not a video"},
+            {"id":"wx15yVsoZDc","title":"Lay Me Down (Lyrics)","uploader":"Taj Tracks","duration":null}
+        ]}"#;
+        let found = parse_search(json).unwrap();
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0], SearchResult { id: "HaMq2nn5ac0".into(), title: "Sam Smith - Lay Me Down".into(), channel: Some("SAM SMITH".into()), duration: Some(250) });
+        assert_eq!((found[1].channel.as_deref(), found[1].duration), (Some("Taj Tracks"), None));
+        assert!(parse_search("{}").is_err());
+    }
     use crate::test_util::TempDir;
 
     #[test]

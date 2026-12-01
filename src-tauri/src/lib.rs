@@ -41,6 +41,7 @@ pub fn run() {
             download::download,
             tools::update_ytdlp,
             download::playlist_info,
+            download::search_youtube,
             session::load_session,
             session::save_session,
             files::rename_path,

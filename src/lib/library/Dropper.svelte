@@ -5,6 +5,7 @@
   import Modal from "$lib/ui/Modal.svelte";
   import { parseLink, playlistUrl } from "./providers";
   import { sharedLink } from "./shared.svelte";
+  import SearchResults, { type Found } from "./SearchResults.svelte";
 
   type Playlist = { title: string; entries: { id: string; title: string }[] };
 
@@ -13,6 +14,24 @@
   let busy = $state(false);
   let status = $state<{ ok: boolean; msg: string } | null>(null);
   let confirm = $state<{ playlist: Playlist; kind: JobKind } | null>(null);
+  let results = $state<Found[]>([]);
+
+  /** Search YouTube for what's typed (anything that isn't a link). */
+  async function search() {
+    const query = text.trim();
+    if (!query) return fail("Type something to search for.");
+    busy = true;
+    succeed(`Searching YouTube for "${query}"...`);
+    try {
+      results = await invoke<Found[]>("search_youtube", { query });
+      if (results.length === 0) fail("Nothing found. Try other words.");
+      else succeed(`Top ${results.length} results. Tap one to play it.`);
+    } catch (e) {
+      fail(String(e));
+    } finally {
+      busy = false;
+    }
+  }
 
   const action = "btn disabled:cursor-default disabled:opacity-50";
 
@@ -100,13 +119,16 @@
     void play(dt?.getData("text/uri-list") || dt?.getData("text/plain") || "");
   }
 
+  // Enter plays a link, and searches for anything else.
   async function onsubmit(e: SubmitEvent) {
     e.preventDefault();
-    if (text.trim() && (await play(text))) text = "";
+    if (!text.trim()) return;
+    if (!parseLink(text).ok) return void search();
+    if (await play(text)) text = "";
   }
 </script>
 
-<div class="flex flex-col gap-1.5" bind:this={root}>
+<div class="flex min-h-0 flex-col gap-1.5" bind:this={root}>
   <div
     class={["sunken flex h-[72px] flex-col items-center justify-center gap-1.5 border-4 border-dashed text-center", hot ? "border-magenta bg-panel" : "border-cyan"]}
     role="region"
@@ -127,9 +149,10 @@
     <input
       class="sunken min-w-0 flex-1 [font:inherit] px-1.5 py-1 text-fg outline-none select-text focus:[border-color:var(--edge-dark)_var(--cyan)_var(--cyan)_var(--edge-dark)]"
       bind:value={text}
-      placeholder="...or paste a link"
-      aria-label="Paste a link"
+      placeholder="...or paste a link, or search YouTube"
+      aria-label="Paste a link or search YouTube"
     />
+    <button class={action} type="button" onclick={search} disabled={busy}>SEARCH</button>
     <button class={action} type="submit" disabled={busy}>PLAY</button>
   </form>
 
@@ -140,6 +163,10 @@
 
   {#if status}
     <div class={["text-sm [word-break:break-word]", status.ok ? "text-lime" : "text-magenta"]}>{status.msg}</div>
+  {/if}
+
+  {#if results.length > 0}
+    <SearchResults {results} onsaved={succeed} />
   {/if}
 </div>
 

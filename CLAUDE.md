@@ -13,7 +13,7 @@ npm install
 npm run tauri dev        # run the app (first Rust build takes minutes)
 npm run check            # svelte-check; must stay at 0 errors, 0 warnings
 cd src-tauri; cargo check
-cd src-tauri; cargo test # Rust unit tests (29; three more are --ignored: a live Jev call, a tag round-trip on sample files, and a song whose content doesn't match its extension)
+cd src-tauri; cargo test # Rust unit tests (30; four more are --ignored: a live Jev call, a tag round-trip on sample files, a song whose content doesn't match its extension, and parsing a saved real YouTube search)
 ```
 
 - `cargo`/`rustup` may be missing from PATH in a fresh terminal: `$env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"`.
