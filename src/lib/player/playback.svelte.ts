@@ -1,6 +1,6 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { isMobile } from "$lib/core/platform";
-import type { Track } from "./media";
+import { titleFromFile, type Track } from "./media";
 import { YouTubeEngine, YT_ENDED, YT_PAUSED, YT_PLAYING } from "./youtube";
 
 export type Repeat = "off" | "all" | "one";
@@ -414,6 +414,8 @@ class Player {
       if (t.path && isSameOrUnder(t.path, oldPath)) {
         const wasFile = norm(t.path) === norm(oldPath);
         t.path = swap(t.path);
+        // The song itself was renamed (Fix name, Edit details, Rename): its name in the queue follows.
+        if (wasFile) t.title = titleFromFile(t.path.slice(Math.max(t.path.lastIndexOf("/"), t.path.lastIndexOf("\\")) + 1));
         // A song's thumbnail is renamed along with it (see rename_path in Rust).
         if (t.thumb) t.thumb = wasFile ? newPath.replace(/\.[^.\\]+$/, "") + ".jpg" : isSameOrUnder(t.thumb, oldPath) ? swap(t.thumb) : t.thumb;
       }

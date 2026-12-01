@@ -33,6 +33,7 @@ fn request(title: &str, channel: &str, parsed: &Parsed) -> Value {
             json!({ "type": "choice", "instructions": "Which part of `video_title` is the name of the song?", "criteria": options(&pieces) }),
         );
     }
+    // Without a channel (a file's own name, with no tags) there's nothing to ask about it.
     let mut performers = pieces.clone();
     if !channel.is_empty() {
         performers.push(channel);
@@ -53,17 +54,19 @@ fn request(title: &str, channel: &str, parsed: &Parsed) -> Value {
             }
         }),
     );
-    questions.insert(
-        "channel_is_artist".into(),
-        json!({
-            "type": "noul",
-            "instructions": "Is `channel` the singer or band who performs the song in `video_title`?",
-            "criteria": {
-                "true": "The channel is the performer's own, or their official music channel",
-                "false": "The channel is someone else's, such as a lyrics channel, a record label or a fan who uploads songs"
-            }
-        }),
-    );
+    if !channel.is_empty() {
+        questions.insert(
+            "channel_is_artist".into(),
+            json!({
+                "type": "noul",
+                "instructions": "Is `channel` the singer or band who performs the song in `video_title`?",
+                "criteria": {
+                    "true": "The channel is the performer's own, or their official music channel",
+                    "false": "The channel is someone else's, such as a lyrics channel, a record label or a fan who uploads songs"
+                }
+            }),
+        );
+    }
     for (i, note) in unsure_notes(parsed).iter().enumerate() {
         questions.insert(
             format!("note_{i}"),
@@ -92,7 +95,8 @@ fn read_answers(body: &Value, notes: usize) -> Result<Answers, String> {
         title_piece: choice("title_piece"),
         artist_piece: choice("artist_piece"),
         names_artist: noul("names_artist")?,
-        channel_is_artist: noul("channel_is_artist")?,
+        // Not asked when there is no channel.
+        channel_is_artist: if a.get("channel_is_artist").is_some() { noul("channel_is_artist")? } else { 0.0 },
         notes: (0..notes).map(|i| noul(&format!("note_{i}"))).collect::<Result<_, _>>()?,
     })
 }
@@ -155,6 +159,7 @@ mod live {
             ("Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)", "Rick Astley"),
             ("Lay Me Down - Sam Smith (Lyrics)", "7clouds"),
             ("Perfect (Lyrics)", "Dan Music"),
+            ("_Unwritten__-_Natasha_Bedingfield_(Alex_Goot,_Andie_Case,_KHS_Cover)_(128K)", ""),
         ] {
             let info = VideoInfo { title: Some(title.into()), channel: Some(channel.into()), ..Default::default() };
             let asked = super::ask(title, channel, &crate::titles::parse(title, Some(channel)));

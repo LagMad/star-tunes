@@ -69,6 +69,11 @@ class SongsArgs {
 }
 
 @InvokeArg
+class ScanArgs {
+  var paths: Array<String> = arrayOf()
+}
+
+@InvokeArg
 class FullscreenArgs {
   var on: Boolean = false
   /** Turn the screen sideways (a wide video). */
@@ -161,6 +166,21 @@ class NativePlugin(private val activity: Activity) : Plugin(activity) {
   @PermissionCallback
   fun storageAnswered(invoke: Invoke) = reply(invoke)
 
+  // ---- Keeping Android's song index up to date ----
+
+  /** Files were renamed, retagged or deleted: have Android re-read them, so All songs shows them as they are now. */
+  @Command
+  fun scanPaths(invoke: Invoke) {
+    val args = invoke.parseArgs(ScanArgs::class.java)
+    if (args.paths.isEmpty()) return invoke.resolve()
+    Thread {
+      val done = CountDownLatch(args.paths.size)
+      MediaScannerConnection.scanFile(activity, args.paths, null) { _, _ -> done.countDown() }
+      done.await(10, TimeUnit.SECONDS)
+      invoke.resolve()
+    }.start()
+  }
+
   // ---- Changing songs outside the Library ----
 
   /** Android lets an app change only its own files, unless it has "All files access" (granted in Settings). */
@@ -209,14 +229,23 @@ class NativePlugin(private val activity: Activity) : Plugin(activity) {
 
   /**
    * Look through the whole storage for audio files Android hasn't indexed yet (a download that no scan
-   * has seen, a folder it skipped) and ask it to index them. Returns how many it was asked about.
+   * has seen, a folder it skipped) and ask it to index them. Songs it still lists whose file is gone (renamed or
+   * deleted by another app, or before Star Tunes told it) are re-read too, which drops them, and so are songs changed
+   * since Android last read them (new tags), so their titles and artists are current. Returns how many.
    */
   private fun fullScan(): Int {
     val known = HashSet<String>()
-    activity.contentResolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.Audio.Media.DATA), null, null, null)?.use { c ->
-      while (c.moveToNext()) c.getString(0)?.let { known.add(it) }
-    }
     val unknown = ArrayList<String>()
+    val columns = arrayOf(MediaStore.Audio.Media.DATA, MediaStore.Audio.Media.DATE_MODIFIED)
+    activity.contentResolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, columns, null, null, null)?.use { c ->
+      while (c.moveToNext()) {
+        val path = c.getString(0) ?: continue
+        known.add(path)
+        val file = File(path)
+        // Gone, or changed after Android read it (DATE_MODIFIED is in seconds).
+        if (!file.exists() || file.lastModified() / 1000 > c.getLong(1)) unknown.add(path)
+      }
+    }
     val pending = ArrayDeque<File>()
     pending.add(File("/storage/emulated/0"))
     while (pending.isNotEmpty()) {

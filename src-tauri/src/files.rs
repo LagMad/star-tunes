@@ -199,6 +199,8 @@ pub async fn rename_path(app: AppHandle, path: String, new_name: String, sibling
 /// are deleted for good (the app's delete dialog says so first).
 #[tauri::command]
 pub async fn delete_paths(app: AppHandle, paths: Vec<String>) -> Result<(), String> {
+    let gone = paths.clone();
+    let handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let items: Vec<PathBuf> = paths.iter().map(PathBuf::from).filter(|p| p.exists()).collect();
         if items.iter().any(|p| p.parent().is_none()) {
@@ -224,7 +226,10 @@ pub async fn delete_paths(app: AppHandle, paths: Vec<String>) -> Result<(), Stri
         Ok(())
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())??;
+    // On a phone, All songs (Android's index) forgets them too.
+    crate::native::rescan(&handle, gone).await;
+    Ok(())
 }
 
 #[tauri::command]

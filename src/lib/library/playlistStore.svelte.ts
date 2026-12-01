@@ -1,4 +1,4 @@
-import type { Track } from "$lib/player/media";
+import { titleFromFile, type Track } from "$lib/player/media";
 
 /** A named list of songs the user keeps. Entries are queue tracks, so YouTube songs can be saved too. */
 export interface Playlist {
@@ -77,6 +77,8 @@ class Playlists {
         if (!t.path || !isSameOrUnder(t.path, oldPath)) continue;
         const wasFile = norm(t.path) === norm(oldPath);
         t.path = newPath + t.path.slice(oldPath.length);
+        // The song itself was renamed: its name in the playlist follows.
+        if (wasFile) t.title = titleFromFile(t.path.slice(Math.max(t.path.lastIndexOf("/"), t.path.lastIndexOf("\\")) + 1));
         if (t.thumb) t.thumb = wasFile ? newPath.replace(/\.[^.\\/]+$/, "") + ".jpg" : isSameOrUnder(t.thumb, oldPath) ? newPath + t.thumb.slice(oldPath.length) : t.thumb;
       }
     }

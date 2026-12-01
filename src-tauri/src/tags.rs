@@ -13,6 +13,15 @@ use tauri::AppHandle;
 
 use crate::paths;
 
+/// Open a song by what's inside it, not by its extension: some downloaders (SHAREit's "(128K).mp3" files, for one)
+/// save AAC audio under an .mp3 name, and reading those as MP3 fails ("failed to parse MPEG file").
+fn open_song(path: &Path) -> Result<lofty::file::TaggedFile, String> {
+    lofty::probe::Probe::open(path)
+        .and_then(|probe| Ok(probe.guess_file_type()?))
+        .and_then(|probe| probe.read())
+        .map_err(|e| e.to_string())
+}
+
 /// One song's details. Anything the file doesn't say stays empty.
 #[derive(Serialize, Default, Debug, PartialEq)]
 pub struct Tags {
@@ -40,7 +49,7 @@ fn read_one(path: &Path, art_dir: &Path) -> Tags {
     if beside.is_file() {
         out.art = Some(beside.to_string_lossy().into_owned());
     }
-    let Ok(file) = lofty::read_from_path(path) else {
+    let Ok(file) = open_song(path) else {
         return out;
     };
     out.duration = file.properties().duration().as_secs();
@@ -96,7 +105,7 @@ fn read_details(path: &Path, art_dir: &Path) -> Details {
     // The light reader already finds the picture and the length the same way the lists do.
     let basic = read_one(path, art_dir);
     let mut out = Details { duration: basic.duration, artist: basic.artist, art: basic.art, ..Details::default() };
-    let Ok(file) = lofty::read_from_path(path) else {
+    let Ok(file) = open_song(path) else {
         return out;
     };
     let props = file.properties();
@@ -250,7 +259,7 @@ fn library_song(path: &Path) -> LibrarySong {
         duration: 0,
         thumb: beside.is_file().then(|| beside.to_string_lossy().into_owned()),
     };
-    if let Ok(file) = lofty::read_from_path(path) {
+    if let Ok(file) = open_song(path) {
         song.duration = file.properties().duration().as_secs();
         if let Some(tag) = file.primary_tag().or_else(|| file.first_tag()) {
             song.artist = tag.artist().map(|a| a.trim().to_string()).filter(|a| !a.is_empty());
@@ -261,7 +270,7 @@ fn library_song(path: &Path) -> LibrarySong {
 
 /// The title and artist a song file's tags hold (downloads from YouTube hold the video's title and channel).
 pub(crate) fn title_and_artist(path: &Path) -> (Option<String>, Option<String>) {
-    let Ok(file) = lofty::read_from_path(path) else { return (None, None) };
+    let Ok(file) = open_song(path) else { return (None, None) };
     let Some(tag) = file.primary_tag().or_else(|| file.first_tag()) else { return (None, None) };
     let clean = |s: Option<std::borrow::Cow<'_, str>>| s.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     (clean(tag.title()), clean(tag.artist()))
@@ -291,7 +300,7 @@ pub(crate) fn write_name(path: &Path, name: &crate::titles::SongName) -> Result<
     use lofty::config::WriteOptions;
     use lofty::tag::{Tag, TagExt};
     check_writable(path)?;
-    let mut file = lofty::read_from_path(path).map_err(|e| format!("Couldn't read the song's tags: {e}"))?;
+    let mut file = open_song(path).map_err(|e| format!("Couldn't read the song's tags: {e}"))?;
     if file.primary_tag().is_none() {
         let kind = file.primary_tag_type();
         file.insert_tag(Tag::new(kind));
@@ -328,7 +337,7 @@ pub(crate) fn write_edit(path: &Path, edit: &SongEdit) -> Result<(), String> {
     use lofty::config::WriteOptions;
     use lofty::tag::{Tag, TagExt};
     check_writable(path)?;
-    let mut file = lofty::read_from_path(path).map_err(|e| format!("Couldn't read the song's tags: {e}"))?;
+    let mut file = open_song(path).map_err(|e| format!("Couldn't read the song's tags: {e}"))?;
     if file.primary_tag().is_none() {
         let kind = file.primary_tag_type();
         file.insert_tag(Tag::new(kind));
@@ -434,5 +443,21 @@ mod tag_roundtrip {
             assert_eq!((d.title.as_deref(), d.album.as_deref(), d.genre.as_deref(), d.year, d.track), (Some("Stay With Me"), Some("In the Lonely Hour"), Some("Soul"), Some(2014), Some(3)));
             println!("edited {file}: {:?}", (d.title, d.artist, d.album, d.genre, d.year, d.track));
         }
+    }
+}
+
+/// Reads and edits an AAC file saved under an .mp3 name. `MISNAMED_SONG` is its path; run by hand with
+/// `cargo test misnamed -- --ignored --nocapture`.
+#[cfg(test)]
+mod misnamed {
+    #[test]
+    #[ignore = "needs a sample file"]
+    fn misnamed_song_is_read_and_edited_by_its_content() {
+        let path = std::path::PathBuf::from(std::env::var("MISNAMED_SONG").unwrap());
+        println!("before: {:?}", super::title_and_artist(&path));
+        let edit = super::SongEdit { title: "Unwritten".into(), artist: Some("Natasha Bedingfield".into()), ..Default::default() };
+        super::write_edit(&path, &edit).unwrap();
+        assert_eq!(super::title_and_artist(&path), (Some("Unwritten".into()), Some("Natasha Bedingfield".into())));
+        println!("after: {:?}", super::title_and_artist(&path));
     }
 }

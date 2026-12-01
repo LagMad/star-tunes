@@ -76,7 +76,7 @@
           {#each availableModules(isMobile) as name}
             <button
               class={["flex items-center gap-2 border-none bg-transparent px-1 text-left hover:bg-cyan hover:text-space", onmodule ? "py-2.5" : "py-[5px]"]}
-              onclick={() => (onmodule ? onmodule(name) : dock.toggle(name))}
+              onclick={() => (onmodule ? ((menuOpen = false), onmodule(name)) : dock.toggle(name))}
             >
               <Icon name={MODULES[name].icon} size={16} />
               <span class="flex-1">{MODULES[name].title}</span>

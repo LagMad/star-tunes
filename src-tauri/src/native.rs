@@ -207,6 +207,18 @@ pub async fn request_all_files(app: tauri::AppHandle) -> Result<bool, String> {
     }
 }
 
+/// Phone only: tell Android's song index that these files changed (renamed, retagged or deleted), so All songs shows
+/// them as they are now. Waits until Android has re-read them (a few seconds at most). Does nothing on Windows.
+pub(crate) async fn rescan(app: &tauri::AppHandle, paths: Vec<String>) {
+    #[cfg(target_os = "android")]
+    {
+        let native = app.state::<Native>();
+        let _ = native.0.run_mobile_plugin_async::<serde_json::Value>("scanPaths", serde_json::json!({ "paths": paths })).await;
+    }
+    #[cfg(not(target_os = "android"))]
+    let _ = (app, paths);
+}
+
 /// Can the app see the music on the phone? Always true on Windows.
 #[tauri::command]
 pub async fn storage_status(app: tauri::AppHandle) -> Result<bool, String> {

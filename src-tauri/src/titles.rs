@@ -49,19 +49,6 @@ pub struct Piece {
     pub notes: Vec<(String, Note)>,
 }
 
-impl Piece {
-    /// The text with the notes that stay (`keep` decides the unsure ones).
-    fn with_notes(&self, keep: impl Fn(&str) -> bool) -> String {
-        let mut out = self.text.clone();
-        for (note, kind) in &self.notes {
-            if *kind == Note::Keep || (*kind == Note::Unsure && keep(note)) {
-                out.push(' ');
-                out.push_str(note);
-            }
-        }
-        out
-    }
-}
 
 /// A video's title and channel, taken apart.
 #[derive(Debug, Clone, PartialEq)]
@@ -109,7 +96,17 @@ fn has_phrase(text: &str, phrase: &str) -> bool {
     !needle.is_empty() && haystack.windows(needle.len()).any(|w| w == needle.as_slice())
 }
 
+/// "128K", "320 kbps", "720P", "60fps": the quality of the upload, never part of a song's name.
+fn is_quality(note: &str) -> bool {
+    let n = note.trim().to_lowercase().replace(' ', "");
+    let digits = n.chars().take_while(char::is_ascii_digit).count();
+    (2..=4).contains(&digits) && ["k", "kbps", "kb/s", "p", "fps"].contains(&&n[digits..])
+}
+
 fn classify(note: &str) -> Note {
+    if is_quality(note) {
+        return Note::Drop;
+    }
     let video = VIDEO_WORDS.iter().any(|w| has_phrase(note, w));
     let song = SONG_WORDS.iter().any(|w| has_phrase(note, w));
     match (video, song) {
@@ -285,6 +282,22 @@ pub fn parse(title: &str, channel: Option<&str>) -> Parsed {
     Parsed { pieces, by_form, channel, channel_is_artist }
 }
 
+impl Parsed {
+    /// The song's name: piece `at` with the notes that stay (`keep` decides the unsure ones). Notes about the song
+    /// stay with it even when they sat on the artist's side ("Song - Artist (Remix)" is "Song (Remix)").
+    fn title_at(&self, at: usize, keep: impl Fn(&str) -> bool) -> String {
+        let mut out = self.pieces[at].text.clone();
+        let others = self.pieces.iter().enumerate().filter(|(i, _)| *i != at).map(|(_, p)| p);
+        for (note, kind) in std::iter::once(&self.pieces[at]).chain(others).flat_map(|p| p.notes.iter()) {
+            if *kind == Note::Keep || (*kind == Note::Unsure && keep(note)) {
+                out.push(' ');
+                out.push_str(note);
+            }
+        }
+        out
+    }
+}
+
 /// The best name the rules can give, and whether they are sure of it.
 pub fn by_rules(parsed: &Parsed) -> SongName {
     let p = &parsed.pieces;
@@ -294,12 +307,12 @@ pub fn by_rules(parsed: &Parsed) -> SongName {
     let keep_all = |_: &str| true;
     let (title, artist, sure) = match p.len() {
         0 => (String::new(), channel.map(str::to_string), false),
-        1 => (p[0].with_notes(keep_all), channel.map(str::to_string), parsed.channel_is_artist),
-        2 if parsed.by_form => (p[0].with_notes(keep_all), Some(p[1].text.clone()), matches_channel(1)),
-        2 if matches_channel(1) && !matches_channel(0) => (p[0].with_notes(keep_all), Some(p[1].text.clone()), true),
-        2 if matches_channel(0) => (p[1].with_notes(keep_all), Some(p[0].text.clone()), true),
+        1 => (parsed.title_at(0, keep_all), channel.map(str::to_string), parsed.channel_is_artist),
+        2 if parsed.by_form => (parsed.title_at(0, keep_all), Some(p[1].text.clone()), matches_channel(1)),
+        2 if matches_channel(1) && !matches_channel(0) => (parsed.title_at(0, keep_all), Some(p[1].text.clone()), true),
+        2 if matches_channel(0) => (parsed.title_at(1, keep_all), Some(p[0].text.clone()), true),
         // "Artist - Song" is the usual order, but nothing confirms it.
-        _ => (p[1].with_notes(keep_all), Some(p[0].text.clone()), false),
+        _ => (parsed.title_at(1, keep_all), Some(p[0].text.clone()), false),
     };
     SongName { title, artist, album: None, year: None, sure: sure && !has_unsure }
 }
@@ -342,8 +355,8 @@ pub fn decide(parsed: &Parsed, a: &Answers) -> SongName {
     let asked = unsure_notes(parsed);
     let answer = |note: &str| asked.iter().position(|n| n == note).and_then(|i| a.notes.get(i)).copied();
     // Unsure notes stay unless Jev says clearly that they don't belong.
-    let title = parsed.pieces[title_at].with_notes(|note| answer(note).is_none_or(|p| p > NO));
-    let notes_settled = parsed.pieces[title_at].notes.iter().all(|(n, k)| *k != Note::Unsure || answer(n).is_some_and(|p| p >= YES || p <= NO));
+    let title = parsed.title_at(title_at, |note| answer(note).is_none_or(|p| p > NO));
+    let notes_settled = asked.iter().all(|n| answer(n).is_some_and(|p| p >= YES || p <= NO));
 
     let channel = parsed.channel.clone();
     let picked = a.artist_piece.as_ref().filter(|(_, p)| *p >= YES).map(|(n, _)| n.as_str());
@@ -448,8 +461,9 @@ pub async fn suggest_names(paths: Vec<String>) -> Result<Vec<Suggestion>, String
 /// Give a saved song a new name: its tags, and its file name ("Artist - Title"), with its thumbnail beside it.
 /// Returns the new path (a clash with another song gets a number, so nothing is overwritten).
 #[tauri::command]
-pub async fn retitle_song(path: String, title: String, artist: Option<String>) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+pub async fn retitle_song(app: tauri::AppHandle, path: String, title: String, artist: Option<String>) -> Result<String, String> {
+    let old = path.clone();
+    let new = tauri::async_runtime::spawn_blocking(move || {
         let title = title.trim().to_string();
         if title.is_empty() {
             return Err("The song needs a title.".to_string());
@@ -460,14 +474,17 @@ pub async fn retitle_song(path: String, title: String, artist: Option<String>) -
         rename_to(&path, &name)
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())??;
+    crate::native::rescan(&app, vec![old, new.clone()]).await;
+    Ok(new)
 }
 
 /// Save a song's details edited by hand (title, artist, album, ...), and match its file name to the title and artist.
 /// Returns the new path.
 #[tauri::command]
-pub async fn edit_song(path: String, details: crate::tags::SongEdit) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+pub async fn edit_song(app: tauri::AppHandle, path: String, details: crate::tags::SongEdit) -> Result<String, String> {
+    let old = path.clone();
+    let new = tauri::async_runtime::spawn_blocking(move || {
         if details.title.trim().is_empty() {
             return Err("The song needs a title.".to_string());
         }
@@ -476,7 +493,9 @@ pub async fn edit_song(path: String, details: crate::tags::SongEdit) -> Result<S
         rename_to(&path, &SongName { title: details.title.trim().to_string(), artist, album: None, year: None, sure: true })
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())??;
+    crate::native::rescan(&app, vec![old, new.clone()]).await;
+    Ok(new)
 }
 
 /// Rename a song file (and its thumbnail) to "Artist - Title". Returns the new path, or the old one if it already fits.
@@ -641,6 +660,15 @@ mod tests {
         assert_eq!((n.title.as_str(), n.artist.as_deref()), ("Lay Me Down", Some("Sam Smith")));
         let official = VideoInfo { track: Some("bad guy".into()), artist: Some("Billie Eilish".into()), ..Default::default() };
         assert_eq!(name_song(&official, |_, _, _| Err("unused".into())).title, "bad guy");
+    }
+
+    #[test]
+    fn quality_notes_go_and_song_notes_follow_the_title() {
+        assert!(is_quality("128K") && is_quality("320 kbps") && is_quality("720P") && !is_quality("1999") && !is_quality("Live"));
+        // Underscores for spaces, a quality note, and a cover note on the artist's side; the order is a guess.
+        let parsed = parse("_Unwritten__-_Natasha_Bedingfield_(Alex_Goot,_Andie_Case,_KHS_Cover)_(128K)", None);
+        let n = decide(&parsed, &answers(Some(("Unwritten", 0.99)), Some(("Natasha Bedingfield", 0.98)), 0.8, 0.0, &[]));
+        assert_eq!((n.title.as_str(), n.artist.as_deref(), n.sure), ("Unwritten (Alex Goot, Andie Case, KHS Cover)", Some("Natasha Bedingfield"), true));
     }
 
     #[test]

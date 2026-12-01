@@ -8,6 +8,7 @@
   import Queue from "$lib/player/Queue.svelte";
   import Settings from "$lib/settings/Settings.svelte";
   import { player } from "$lib/player/playback.svelte";
+  import { nowInfo } from "$lib/player/nowInfo.svelte";
 
   // On a phone a module is not a window but a full-screen page on top of the player.
   let { name, onclose }: { name: ModuleName; onclose: () => void } = $props();
@@ -15,6 +16,8 @@
   const info = $derived(MODULES[name]);
   // On a phone this page is the main window, which owns the player, so it can read it directly.
   const current = $derived(player.current ?? player.queue[0] ?? null);
+  // The playing song's name as its file says (like the iPod screen), so a rename shows here at once.
+  const song = nowInfo();
 </script>
 
 <div class="fixed inset-0 z-50 flex flex-col bg-space">
@@ -52,8 +55,12 @@
           {/if}
         </span>
         <span class="flex min-w-0 flex-1 flex-col">
-          <span class="truncate text-cyan">{current.title}</span>
-          <span class="truncate text-sm text-dim">{player.error ? player.error : player.loading ? "Loading..." : player.playing ? "PLAYING" : player.current ? "PAUSED" : "IN THE QUEUE"}</span>
+          <span class="truncate text-cyan">{player.current ? (song.title ?? current.title) : current.title}</span>
+          <span class="truncate text-sm text-dim"
+            >{player.error ? player.error : player.loading ? "Loading..." : player.playing ? "PLAYING" : player.current ? "PAUSED" : "IN THE QUEUE"}{player.current && song.artist
+              ? ` · ${song.artist}`
+              : ""}</span
+          >
         </span>
       </button>
       <button class="btn h-full w-12 flex-none p-0 text-[16px] text-cyan" aria-label={player.playing ? "Pause" : "Play"} onclick={() => (player.current ? player.toggle() : player.playAt(0))}>
